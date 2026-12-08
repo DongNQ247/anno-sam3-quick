@@ -7,7 +7,7 @@ from pathlib import Path
 
 import openai
 
-from anno_sam3 import calibrate, compile, config, detect, jev
+from anno_sam3 import calibrate, compile, config, detect, jev, run
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
@@ -19,12 +19,14 @@ def main(argv: list[str] | None = None) -> int:
         "--force", action="store_true", help="ghi đè prompts.yaml"
     )
     commands.add_parser("calibrate", help="chọn cấu hình từng lớp trên ảnh mẫu")
+    commands.add_parser("preview", help="vẽ box của N ảnh đầu, không ghi nhãn").add_argument("n", type=int)
+    commands.add_parser("run", help="gán nhãn mọi ảnh chưa có file nhãn")
     args = parser.parse_args(argv)
     try:
         return _command(args, Project(Path.cwd()))
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, openai.OpenAIError, jev.JevError) as e:
+    except (OSError, ValueError, RuntimeError, openai.OpenAIError, jev.JevError) as e:
         print(f"Lỗi: {e}", file=sys.stderr)
         return 1
 
@@ -77,8 +79,12 @@ def _command(args: argparse.Namespace, p: Project) -> int:
     models = _models(p, prompts)
     if models is None:
         return 1
-    calibrate.calibrate(p, *models)
-    return 0
+    if args.command == "calibrate":
+        calibrate.calibrate(p, *models)
+        return 0
+    if args.command == "preview":
+        return run.preview(p, *models, prompts, args.n)
+    return run.run(p, *models, prompts)
 
 
 if __name__ == "__main__":

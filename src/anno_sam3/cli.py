@@ -1,10 +1,13 @@
 """Commands."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
-from anno_sam3 import config
+import openai
+
+from anno_sam3 import compile, config
 from anno_sam3.config import Project
 
 
@@ -12,20 +15,51 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anno-sam3")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="tạo thư mục và file mẫu")
+    commands.add_parser("compile", help="đổi label.md thành prompts.yaml").add_argument(
+        "--force", action="store_true", help="ghi đè prompts.yaml"
+    )
     args = parser.parse_args(argv)
     try:
         return _command(args, Project(Path.cwd()))
     except KeyboardInterrupt:
         return 130
+    except (OSError, ValueError, openai.OpenAIError) as e:
+        print(f"Lỗi: {e}", file=sys.stderr)
+        return 1
 
 
-def _command(args: argparse.Namespace, p: Project) -> int:
+def _has_key(cfg: dict) -> bool:
+    if os.environ.get(cfg["key_env"]):
+        return True
+    print(f"Thiếu biến môi trường {cfg['key_env']}", file=sys.stderr)
+    return False
+
+
+def _init(p: Project) -> int:
     created, kept = config.init(p.root)
     for name in created:
         print(f"tạo {name}")
     for name in kept:
         print(f"giữ {name}")
     return 0
+
+
+def _compile(p: Project, force: bool) -> int:
+    cfg = p.config["api"]
+    if not _has_key(cfg):
+        return 1
+    prompts = compile.compile_prompts(p, compile.client(cfg), force=force)
+    print(f"Đã ghi {p.prompts_yaml.name}")
+    for c in prompts.classes.values():
+        if not c.sam3:
+            print(f"Lớp {c.name}: không có cụm cho SAM3, sẽ không được gán")
+    return 0
+
+
+def _command(args: argparse.Namespace, p: Project) -> int:
+    if args.command == "init":
+        return _init(p)
+    return _compile(p, args.force)
 
 
 if __name__ == "__main__":

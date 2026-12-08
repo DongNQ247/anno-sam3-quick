@@ -1,6 +1,7 @@
 """Project paths, configuration and classes."""
 
 import json
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
@@ -52,3 +53,58 @@ def init(root: Path) -> tuple[list[str], list[str]]:
         name = path.relative_to(p.root).as_posix()
         (created if files.write_new(path, template(path.name)) else kept).append(name)
     return created, kept
+
+
+@dataclass
+class ClassPrompt:
+    name: str
+    sam3: list[str]
+    jev: str
+
+
+@dataclass
+class Prompts:
+    classes: dict[int, ClassPrompt]
+    ignore: list[int]
+    other: str
+
+
+def _text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def parse_prompts(data: dict, classes: dict[int, str]) -> Prompts:
+    if not isinstance(data, dict) or not isinstance(data.get("classes"), dict):
+        raise ValueError("prompts.yaml cần có mục classes")
+    entries = data["classes"]
+    if set(entries) != set(classes):
+        raise ValueError(f"classes phải có đúng các class_id của data.yaml: {sorted(classes)}")
+    parsed = {}
+    for i, name in classes.items():
+        entry = entries[i]
+        if not isinstance(entry, dict) or entry.get("name") != name:
+            raise ValueError(f"lớp {i}: name phải là {name!r}")
+        if name == "other":
+            raise ValueError("không lớp nào được tên là other")
+        phrases, jev = entry.get("sam3"), entry.get("jev") or ""
+        if not isinstance(phrases, list) or len(phrases) > 4 or not all(map(_text, phrases)):
+            raise ValueError(f"lớp {name}: sam3 phải là 0–4 chuỗi không rỗng")
+        if not isinstance(jev, str):
+            raise ValueError(f"lớp {name}: jev phải là chuỗi")
+        parsed[i] = ClassPrompt(name, list(dict.fromkeys(phrases)), jev)
+    ignore = data.get("ignore_classes") or []
+    if not isinstance(ignore, list) or not all(i in classes for i in ignore):
+        raise ValueError("ignore_classes phải là danh sách class_id có trong data.yaml")
+    if not _text(data.get("other")):
+        raise ValueError("other phải là chuỗi không rỗng")
+    return Prompts(parsed, list(ignore), data["other"])
+
+
+def load_prompts(p: Project) -> Prompts:
+    if not p.prompts_yaml.exists():
+        raise ValueError("Chưa có prompts.yaml; chạy anno-sam3 compile")
+    try:
+        data = yaml.safe_load(p.prompts_yaml.read_text(encoding="utf-8"))
+    except yaml.YAMLError as e:
+        raise ValueError(f"prompts.yaml không đọc được: {e}") from e
+    return parse_prompts(data, p.classes)

@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from anno_sam3 import config
 
@@ -64,3 +64,56 @@ def image_file(tmp_path):
     path = tmp_path / "img.jpg"
     Image.new("RGB", (1000, 500)).save(path)
     return path
+
+PROMPTS_YAML = """
+classes:
+  0: {name: pothole, sam3: [good, bad], jev: "Material is lost."}
+  3: {name: unsure, sam3: [], jev: "Cannot be judged."}
+ignore_classes: [3]
+other: "Cracks."
+"""
+OBJECT = (100, 100, 150, 150)  # the white square the fake detector "sees"
+WRONG = (600.0, 300.0, 660.0, 360.0)
+
+
+def square_image(path, square=True):
+    img = Image.new("RGB", (1000, 500))
+    if square:
+        ImageDraw.Draw(img).rectangle([100, 100, 149, 149], fill="white")
+    img.save(path, "PNG")
+
+
+def seeing(image, phrase):
+    """"good" finds the square, but only in tiles; "bad" reports a box that holds nothing."""
+    if phrase == "bad":
+        return [(0.9, (200.0, 20.0, 240.0, 60.0))] if image.size == (1000, 500) else []
+    box = image.getbbox()
+    return [(0.9, box)] if box and image.size != (1000, 500) else []
+
+
+def noisy(image, phrase):
+    """In the whole image: the square, and a stronger false box."""
+    if phrase != "good" or image.size != (1000, 500) or not image.getbbox():
+        return []
+    return [(0.6, image.getbbox()), (0.7, WRONG)]
+
+
+class FakeJev:
+    def __init__(self, probability=lambda box: 1.0 if box[0] < 500 else 0.0):
+        self.probability = probability
+        self.tokens = 0
+        self.asked = []
+
+    def ask(self, p, path, boxes):
+        self.asked.extend(boxes)
+        self.tokens += len(boxes)
+        return [{"pothole": self.probability(b), "unsure": 0.0, "other": 0.0} for b in boxes]
+
+
+@pytest.fixture
+def sample_project(project):
+    project.prompts_yaml.write_text(PROMPTS_YAML)
+    for name in ("s1", "s2"):
+        square_image(project.samples_images / f"{name}.png")
+        (project.samples_labels / f"{name}.txt").write_text("0 0.125 0.25 0.05 0.1\n")
+    return project

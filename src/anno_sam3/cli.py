@@ -7,8 +7,8 @@ from pathlib import Path
 
 import openai
 
-from anno_sam3 import compile, config
-from anno_sam3.config import Project
+from anno_sam3 import calibrate, compile, config, detect, jev
+from anno_sam3.config import Project, Prompts, load_prompts
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,12 +18,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("compile", help="đổi label.md thành prompts.yaml").add_argument(
         "--force", action="store_true", help="ghi đè prompts.yaml"
     )
+    commands.add_parser("calibrate", help="chọn cấu hình từng lớp trên ảnh mẫu")
     args = parser.parse_args(argv)
     try:
         return _command(args, Project(Path.cwd()))
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, openai.OpenAIError) as e:
+    except (OSError, ValueError, openai.OpenAIError, jev.JevError) as e:
         print(f"Lỗi: {e}", file=sys.stderr)
         return 1
 
@@ -56,10 +57,28 @@ def _compile(p: Project, force: bool) -> int:
     return 0
 
 
+def _models(p: Project, prompts: Prompts) -> tuple | None:
+    """SAM3, which loads on first use, and Jev only when enabled; None when the Jev key is missing."""
+    sam = detect.Sam3(p.config["sam3"], p.root)
+    cfg = p.config["jev"]
+    if not cfg["enabled"]:
+        return sam, None
+    if not _has_key(cfg):
+        return None
+    return sam, jev.Jev(cfg, prompts)
+
+
 def _command(args: argparse.Namespace, p: Project) -> int:
     if args.command == "init":
         return _init(p)
-    return _compile(p, args.force)
+    if args.command == "compile":
+        return _compile(p, args.force)
+    prompts = load_prompts(p)
+    models = _models(p, prompts)
+    if models is None:
+        return 1
+    calibrate.calibrate(p, *models)
+    return 0
 
 
 if __name__ == "__main__":

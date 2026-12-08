@@ -78,7 +78,8 @@ def score(
 
 
 def fingerprint(prompts: Prompts) -> str:
-    source = [[i, c.name, c.sam3] for i, c in sorted(prompts.classes.items())]
+    classes = [[i, c.name, c.sam3, c.jev] for i, c in sorted(prompts.classes.items())]
+    source = [classes, sorted(prompts.ignore), prompts.other]
     return hashlib.sha256(json.dumps(source).encode()).hexdigest()[:16]
 
 
@@ -154,6 +155,7 @@ def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
 
     ignore = {name: [box for cls, box in rows if cls in prompts.ignore] for name, rows in labels.items()}
     choices: dict[int, Choice] = {}
+    weak: list[int] = []  # never found by any setting: run uses the defaults and keeps warning
     print("\nKết quả hiệu chỉnh")
     for i, c in prompts.classes.items():
         if i in prompts.ignore and not c.sam3:
@@ -170,7 +172,10 @@ def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
             print(f"{c.name}: không có vật mẫu, dùng mặc định (mọi cụm, 2x2, ngưỡng 0.5, không Jev)")
             continue
         best = _search(boxes, truth, ignore, c.sam3)
-        if jev is None:
+        if not best.tp:
+            weak.append(i)
+            print(f"{c.name}: vật mẫu {best.objects}, tp 0: không cấu hình nào tìm được vật, dùng mặc định")
+        elif jev is None:
             print(f"{c.name}: {_line(best)}")
         else:
             other = _with_jev(p, jev, paths, boxes, truth, ignore, c.name, best)
@@ -179,13 +184,15 @@ def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
             if f1(other) - f1(best) >= JEV_GAIN - 1e-9:
                 best = other
             print(f"{c.name}: {'dùng' if best.jev else 'không dùng'} Jev")
-        choices[i] = best
+        if best.tp:
+            choices[i] = best
         if best.objects < 10:
             print(f"  Cảnh báo: {c.name} có dưới 10 vật mẫu, số đo không đáng tin")
         if best.tp / best.objects < 0.5:
             print(f"  Cảnh báo: {c.name} recall < 0.5: SAM3 làm kém, cần gán tay")
 
     data = {"fingerprint": fingerprint(prompts), "classes": {i: asdict(c) for i, c in choices.items()}}
+    data["weak"] = weak
     files.write(p.calibration_yaml, yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
     print("Số đo được chọn trên chính ảnh mẫu nên lạc quan hơn thực tế")
     total = len(files.images(p.images)) if p.images.is_dir() else 0

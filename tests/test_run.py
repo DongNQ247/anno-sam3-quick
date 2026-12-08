@@ -105,7 +105,8 @@ def test_jev_rescoring_and_floor(dataset):
 
 def test_jev_notice_when_enabled_but_class_does_not_use_it(dataset, capsys):
     run(calibrated(dataset), FakeSam(finds_square), FakeJev(), PROMPTS)
-    assert "không dùng Jev: pothole" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "không dùng Jev: pothole" in out and "chạy lại anno-sam3 calibrate" in out
 
 
 def test_stale_calibration_refused(dataset):
@@ -152,3 +153,13 @@ def test_cli_run_and_preview(dataset, monkeypatch, capsys):
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     assert cli.main(["run"]) == 1
     assert "TYPESAFE_API_KEY" in capsys.readouterr().err
+
+
+def test_never_found_class_runs_on_defaults_and_stays_weak(dataset, capsys):
+    data = {"fingerprint": fingerprint(PROMPTS), "classes": {}, "weak": [0]}
+    dataset.calibration_yaml.write_text(yaml.safe_dump(data))
+    c = plan(dataset, PROMPTS)[0]
+    assert (c.mode, c.threshold, c.jev) == ("2x2", 0.5, False)
+    run(dataset, FakeSam(finds_square), None, PROMPTS)
+    assert label_of(dataset, "a.png").read_text() == LINE
+    assert "pothole" in capsys.readouterr().out.split("Lớp yếu")[1]

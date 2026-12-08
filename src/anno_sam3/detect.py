@@ -75,8 +75,13 @@ def write_cache(path: Path, key: list, entries: dict) -> None:
     files.write(path, json.dumps({"key": key, "entries": entries}))
 
 
+def cache_file(p: Project, path: Path, suffix: str) -> Path:
+    """Samples and dataset images may share names, so each source folder has its own cache."""
+    return p.cache / path.parent.parent.name / f"{path.name}{suffix}"
+
+
 def _cache(p: Project, sam, path: Path) -> tuple[Path, list, dict]:
-    file = p.cache / f"{path.name}.json"
+    file = cache_file(p, path, ".json")
     key = [sam.signature, stamp(path)]
     return file, key, read_cache(file, key)
 

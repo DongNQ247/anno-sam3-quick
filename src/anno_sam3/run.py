@@ -89,8 +89,12 @@ def _notices(p: Project, jev, prompts: Prompts, choices: dict[int, Choice]) -> N
         print(f"Cảnh báo: chưa hiệu chỉnh, dùng mặc định: {', '.join(uncalibrated)}")
     without = [names[i] for i, c in choices.items() if not c.jev]
     if jev is not None and without:
-        print(f"Jev đang bật nhưng không dùng Jev: {', '.join(without)} (chỉ dùng khi calibrate thấy có lợi)")
-    weak = [names[i] for i, c in choices.items() if c.objects and c.tp / c.objects < 0.5]
+        print(f"Jev đang bật nhưng không dùng Jev: {', '.join(without)} (chỉ dùng khi calibrate thấy có lợi; "
+              "nếu bật Jev sau khi hiệu chỉnh, chạy lại anno-sam3 calibrate)")
+    never_found = []
+    if p.calibration_yaml.exists():
+        never_found = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8")).get("weak") or []
+    weak = [names[i] for i, c in choices.items() if i in never_found or (c.objects and c.tp / c.objects < 0.5)]
     if weak:
         print(f"Lớp yếu (recall < 0.5 khi hiệu chỉnh, cần gán tay): {', '.join(weak)}")
 

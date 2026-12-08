@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import httpx2
 import pytest
+from PIL import Image
 from typesafe_sdk import RetryPolicy, TypeSafeClient, TypeSafeError
 
 from anno_sam3.config import ClassPrompt, Prompts
@@ -100,3 +101,29 @@ def test_request_through_real_sdk_without_network(project, image_file):
     j = Jev(CFG, PROMPTS, client)
     assert j.ask(project, image_file, boxes(1))[0]["pothole"] == 0.7
     assert j.tokens == 10 and len(sent) == 1
+
+
+def test_samples_and_dataset_images_of_one_name_keep_separate_caches(project):
+    paths = [project.samples_images / "x.png", project.images / "x.png"]
+    for size, path in zip((100, 200), paths, strict=True):
+        Image.new("RGB", (size, size)).save(path)
+    client = FakeJevClient()
+    for path in paths * 2:
+        Jev(CFG, PROMPTS, client).ask(project, path, boxes(1))
+    assert len(client.batches) == 2
+
+
+@pytest.mark.parametrize("status,attempts", [(401, 1), (403, 1), (413, 1), (500, 3)])
+def test_errors_that_cannot_succeed_are_not_retried(project, image_file, status, attempts):
+    sent = []
+
+    def handle(request):
+        sent.append(request)
+        return httpx2.Response(status, content="{}")
+
+    client = TypeSafeClient(
+        api_key="test", model="jev-1.14.0", retry=RetryPolicy(max_retries=0), transport=httpx2.MockTransport(handle)
+    )
+    with pytest.raises(JevError):
+        Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
+    assert len(sent) == attempts

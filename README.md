@@ -38,7 +38,7 @@ Thứ tự thường dùng: `init` → sửa `label.md`, `datasets/data.yaml`, b
 |---|---|
 | `config.json` | Endpoint, checkpoint, bật Jev (`jev.enabled`, mặc định tắt) |
 | `prompts.yaml` | `compile` tạo, sửa tay được |
-| `calibration.yaml` | `calibrate` tạo. Sửa `sam3`/tên lớp trong `prompts.yaml` thì phải `calibrate` lại |
+| `calibration.yaml` | `calibrate` tạo. Sửa `prompts.yaml` (kể cả `jev`, `other`, `ignore_classes`) thì phải `calibrate` lại. Lớp không cấu hình nào tìm được vật nằm ở `weak` và chạy theo mặc định |
 | `datasets/labels/*.txt` | Ảnh đã gán. Không bao giờ bị ghi đè; xoá file để gán lại |
 | `work/cache/` | Box thô SAM3 và câu trả lời Jev theo ảnh; xoá được, nhưng Jev sẽ tính tiền lại |
 | `work/errors/` | Ảnh lỗi ở lượt `run`; chạy lại thì thử lại |

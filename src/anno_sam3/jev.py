@@ -11,10 +11,11 @@ from typesafe_sdk import Choice, RetryPolicy, TypeSafeClient, TypeSafeError
 from typesafe_sdk import Image as JevImage
 
 from anno_sam3.config import Project, Prompts
-from anno_sam3.detect import load_image, read_cache, stamp, write_cache
+from anno_sam3.detect import cache_file, load_image, read_cache, stamp, write_cache
 from anno_sam3.geometry import Box
 
 BATCH = 8
+NO_RETRY = {401, 403, 413}
 INTRO = (
     "Each image c<id> is a crop of a photo; a red rectangle marks one candidate region. "
     "Judge only what is inside the red rectangle, using the surroundings as context."
@@ -55,7 +56,7 @@ class Jev:
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
         """Probability per class name and `other`, one dict per box, in the order of `boxes`."""
-        file = p.cache / f"{path.name}.jev.json"
+        file = cache_file(p, path, ".jev.json")
         key = [self.signature, stamp(path)]
         answers = read_cache(file, key)
         keys = [",".join(str(round(v)) for v in box) for box in boxes]
@@ -95,8 +96,8 @@ class Jev:
                 try:
                     data = client.system_one(state=state, questions=questions).model_dump(mode="json")
                     break
-                except TypeSafeError:
-                    if attempt == self.cfg["retries"]:
+                except TypeSafeError as e:
+                    if getattr(e, "status", None) in NO_RETRY or attempt == self.cfg["retries"]:
                         raise
             usage = data.get("usage") or {}
             self.tokens += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)

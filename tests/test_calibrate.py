@@ -1,6 +1,6 @@
 import pytest
 import yaml
-from conftest import FakeJev, FakeSam, noisy, seeing, square_image
+from conftest import WRONG, FakeJev, FakeSam, noisy, seeing, square_image
 
 from anno_sam3 import cli
 from anno_sam3.calibrate import calibrate, fingerprint, read_labels, score
@@ -42,7 +42,7 @@ def test_report_has_warnings_both_results_and_estimate(sample_project, capsys):
 
 
 def test_weak_and_sampleless_classes_are_reported(sample_project, capsys):
-    assert calibrate(sample_project, FakeSam(), None)[0].tp == 0
+    assert calibrate(sample_project, FakeSam(), None) == {}
     assert "recall < 0.5" in capsys.readouterr().out
     for f in sample_project.samples_labels.iterdir():
         f.write_text("")
@@ -79,3 +79,27 @@ def test_cli_calibrate_creates_no_jev_when_disabled(sample_project, monkeypatch)
     monkeypatch.setattr("anno_sam3.jev.Jev", lambda *a: pytest.fail("Jev must stay off"))
     assert cli.main(["calibrate"]) == 0
     assert sample_project.calibration_yaml.exists()
+
+
+@pytest.mark.parametrize(
+    "old,new",
+    [
+        ("Material is lost.", "A hole."),
+        ('other: "Cracks."', 'other: "Shadows."'),
+        ("ignore_classes: [3]", "ignore_classes: []"),
+    ],
+)
+def test_fingerprint_covers_jev_other_and_ignore(sample_project, old, new):
+    before = fingerprint(load_prompts(sample_project))
+    sample_project.prompts_yaml.write_text(sample_project.prompts_yaml.read_text().replace(old, new))
+    assert fingerprint(load_prompts(sample_project)) != before
+
+
+def test_class_never_found_is_left_out_but_reported_weak(sample_project, capsys):
+    jev = FakeJev()
+    assert calibrate(sample_project, FakeSam(lambda i, p: [(0.9, WRONG)]), jev) == {}
+    saved = yaml.safe_load(sample_project.calibration_yaml.read_text())
+    assert saved["classes"] == {} and saved["weak"] == [0]
+    out = capsys.readouterr().out
+    assert "pothole: vật mẫu 2, tp 0" in out and "recall < 0.5" in out
+    assert jev.asked == []  # nothing Jev could rescue, so nothing is sent

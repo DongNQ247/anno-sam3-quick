@@ -47,3 +47,12 @@ def test_signature_follows_checkpoint_without_loading_model(tmp_path):
     (tmp_path / "ck.pt").write_bytes(b"abc")
     sam = Sam3({"checkpoint": "ck.pt", "device": "cuda"}, tmp_path)
     assert sam.signature.startswith("3:")
+
+
+def test_samples_and_dataset_images_of_one_name_keep_separate_caches(project, fake_sam):
+    paths = [project.samples_images / "x.png", project.images / "x.png"]
+    for size, path in zip((100, 200), paths, strict=True):
+        Image.new("RGB", (size, size)).save(path)
+    for path in paths * 2:
+        raw(project, fake_sam, path, {"full"}, {"a"})
+    assert fake_sam.encodes == 2

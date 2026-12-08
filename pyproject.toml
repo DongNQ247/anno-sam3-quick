@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "anno-sam3"
+dynamic = ["version"]
+description = "YOLO labeling for any task: SAM3 text prompts, calibrated on hand-labeled samples"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "sam3",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    "numpy>=1.26,<2",
+    "setuptools<81",
+    "einops",
+    "pycocotools",
+    "psutil",
+    "typesafe-sdk>=0.7.5,<0.8",
+    "openai>=3,<4",
+    "Pillow>=10.1",
+    "PyYAML>=6",
+]
+
+[project.scripts]
+anno-sam3 = "anno_sam3.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9"]
+
+[tool.hatch.version]
+path = "src/anno_sam3/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anno_sam3"]
+
+[tool.uv.sources]
+sam3 = { git = "https://github.com/facebookresearch/sam3.git", rev = "31cb7e624e4fe95301b1be1d4e809111593d2e45" }
+torch = { index = "pytorch-cu132" }
+torchvision = { index = "pytorch-cu132" }
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

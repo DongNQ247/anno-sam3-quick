@@ -1,0 +1,5 @@
+{
+  "api": {"base_url": "https://api.shopdonk.com/v1", "model": "claude-sonnet-5", "key_env": "SHOPDONK_API_KEY", "timeout": 120, "retries": 2},
+  "sam3": {"checkpoint": "models/sam3.pt", "device": "cuda"},
+  "jev": {"enabled": false, "model": "jev-1.14.0", "key_env": "TYPESAFE_API_KEY", "timeout": 120, "retries": 2}
+}

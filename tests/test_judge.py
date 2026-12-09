@@ -65,3 +65,9 @@ def test_make_jev_builds_jev(project, prompts, monkeypatch):
     set_engine(project, "jev")
     monkeypatch.setenv("TYPESAFE_API_KEY", "k")
     assert judge.make(project, prompts).__class__.__name__ == "Jev"
+
+
+def test_make_gemini_builds_gemini(project, prompts, monkeypatch):
+    set_engine(project, "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    assert judge.make(project, prompts).__class__.__name__ == "Gemini"

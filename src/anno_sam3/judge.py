@@ -118,4 +118,8 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
         from anno_sam3.jev import Jev
 
         return Jev(section["jev"], prompts)
+    if engine == "gemini":
+        from anno_sam3.gemini import Gemini
+
+        return Gemini(section["gemini"], prompts)
     raise NotImplementedError(f"judge.engine '{engine}' chưa có")

@@ -1,4 +1,4 @@
-"""Pick phrases, tiling, threshold and Jev per class on the hand-labeled samples."""
+"""Pick phrases, tiling, threshold and box filter per class on the hand-labeled samples."""
 
 import hashlib
 import json
@@ -13,10 +13,10 @@ from anno_sam3 import files
 from anno_sam3.config import Project, Prompts, load_prompts
 from anno_sam3.detect import fresh, load_image, raw
 from anno_sam3.geometry import MODES, Box, Det, iou, merge
+from anno_sam3.judge import JUDGE_FLOOR
 
 THRESHOLDS = [i / 100 for i in range(10, 81, 5)]
-JEV_FLOOR = 0.2  # only boxes SAM3 scores at least this are sent to Jev
-JEV_GAIN = 0.02
+JUDGE_GAIN = 0.02
 
 
 @dataclass
@@ -107,11 +107,13 @@ def _search(boxes: dict, truth: dict, ignore: dict, all_phrases: list[str]) -> C
     return max(options, key=lambda c: (f1(c), -passes[c.mode], -len(c.phrases), c.threshold))
 
 
-def _with_jev(p: Project, jev, paths: dict, boxes: dict, truth: dict, ignore: dict, name: str, base: Choice) -> Choice:
+def _with_judge(
+    p: Project, judge, paths: dict, boxes: dict, truth: dict, ignore: dict, name: str, base: Choice
+) -> Choice:
     combined = {}
     for image, dets in _merged(boxes, base.mode, base.phrases).items():
-        asked = [d for d in dets if d[0] >= JEV_FLOOR]
-        answers = jev.ask(p, paths[image], [box for _, box in asked]) if asked else []
+        asked = [d for d in dets if d[0] >= JUDGE_FLOOR]
+        answers = judge.ask(p, paths[image], [box for _, box in asked]) if asked else []
         combined[image] = [(0.5 * s + 0.5 * a[name], box) for (s, box), a in zip(asked, answers, strict=True)]
     return _best_threshold(combined, truth, ignore, base.phrases, base.mode, True)
 
@@ -124,7 +126,7 @@ def _line(c: Choice) -> str:
     )
 
 
-def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
+def calibrate(p: Project, sam, judge) -> dict[int, Choice]:
     found = files.images(p.samples_images) if p.samples_images.is_dir() else []
     labeled = [f for f in found if files.label(p.samples_labels, f.name).exists()]
     if not labeled:
@@ -169,21 +171,21 @@ def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
             continue
         truth = {name: [box for cls, box in rows if cls == i] for name, rows in labels.items()}
         if not any(truth.values()):
-            print(f"{c.name}: không có vật mẫu, dùng mặc định (mọi cụm, 2x2, ngưỡng 0.5, không Jev)")
+            print(f"{c.name}: không có vật mẫu, dùng mặc định (mọi cụm, 2x2, ngưỡng 0.5, không bộ lọc)")
             continue
         best = _search(boxes, truth, ignore, c.sam3)
         if not best.tp:
             weak.append(i)
             print(f"{c.name}: vật mẫu {best.objects}, tp 0: không cấu hình nào tìm được vật, dùng mặc định")
-        elif jev is None:
+        elif judge is None:
             print(f"{c.name}: {_line(best)}")
         else:
-            other = _with_jev(p, jev, paths, boxes, truth, ignore, c.name, best)
-            print(f"{c.name} không Jev: {_line(best)}")
-            print(f"{c.name} có Jev: {_line(other)}")
-            if f1(other) - f1(best) >= JEV_GAIN - 1e-9:
+            other = _with_judge(p, judge, paths, boxes, truth, ignore, c.name, best)
+            print(f"{c.name} không bộ lọc: {_line(best)}")
+            print(f"{c.name} có bộ lọc: {_line(other)}")
+            if f1(other) - f1(best) >= JUDGE_GAIN - 1e-9:
                 best = other
-            print(f"{c.name}: {'dùng' if best.judge else 'không dùng'} Jev")
+            print(f"{c.name}: {'dùng' if best.judge else 'không dùng'} bộ lọc")
         if best.tp:
             choices[i] = best
         if best.objects < 10:
@@ -198,8 +200,8 @@ def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
     total = len(files.images(p.images)) if p.images.is_dir() else 0
     if measured and total:
         minutes = seconds / measured * total / 60
-        note = "đo khi chạy mọi cách cắt, chưa tính Jev"
+        note = "đo khi chạy mọi cách cắt, chưa tính bộ lọc"
         print(f"Ước tính cả bộ {total} ảnh: tối đa khoảng {minutes:.0f} phút SAM3 ({note})")
-    if jev is not None:
-        print(f"Token Jev: {jev.tokens}")
+    if judge is not None:
+        print(f"Token bộ lọc: {judge.tokens}")
     return choices

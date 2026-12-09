@@ -8,10 +8,11 @@ import yaml
 from PIL import ImageDraw, ImageFont
 
 from anno_sam3 import files
-from anno_sam3.calibrate import JEV_FLOOR, Choice, fingerprint
+from anno_sam3.calibrate import Choice, fingerprint
 from anno_sam3.config import Project, Prompts
 from anno_sam3.detect import load_image, raw
 from anno_sam3.geometry import MODES, Det, cross_class, merge
+from anno_sam3.judge import JUDGE_FLOOR
 
 
 def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
@@ -35,21 +36,21 @@ def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
     return out
 
 
-def _checked_plan(p: Project, jev, prompts: Prompts) -> dict[int, Choice]:
+def _checked_plan(p: Project, judge, prompts: Prompts) -> dict[int, Choice]:
     choices = plan(p, prompts)
     if not choices:
         raise ValueError("Không lớp nào có cụm cho SAM3: sửa sam3 trong prompts.yaml")
     needs = [prompts.classes[i].name for i, c in choices.items() if c.judge]
-    if needs and jev is None:
+    if needs and judge is None:
         raise ValueError(
-            f"Hiệu chỉnh dùng Jev cho {', '.join(needs)} nhưng Jev đang tắt: bật jev.enabled trong config.json "
-            "hoặc chạy lại anno-sam3 calibrate"
+            f"Hiệu chỉnh dùng bộ lọc cho {', '.join(needs)} nhưng judge.engine là none: đặt judge.engine trong "
+            "config.json hoặc chạy lại anno-sam3 calibrate"
         )
     return choices
 
 
 def detect_image(
-    p: Project, sam, jev, path: Path, choices: dict[int, Choice], prompts: Prompts
+    p: Project, sam, judge, path: Path, choices: dict[int, Choice], prompts: Prompts
 ) -> list[tuple[int, Det]]:
     modes = {c.mode for c in choices.values()}
     phrases = {phrase for c in choices.values() for phrase in c.phrases}
@@ -58,8 +59,8 @@ def detect_image(
     for i, c in choices.items():
         dets = merge([d for phrase in c.phrases for d in boxes[c.mode][phrase]])
         if c.judge:
-            dets = [d for d in dets if d[0] >= JEV_FLOOR]
-            answers = jev.ask(p, path, [box for _, box in dets]) if dets else []
+            dets = [d for d in dets if d[0] >= JUDGE_FLOOR]
+            answers = judge.ask(p, path, [box for _, box in dets]) if dets else []
             name = prompts.classes[i].name
             dets = [(0.5 * s + 0.5 * a[name], box) for (s, box), a in zip(dets, answers, strict=True)]
         found += [(i, d) for d in dets if d[0] >= c.threshold]
@@ -76,7 +77,7 @@ def _yolo(found: list[tuple[int, Det]], size: tuple[int, int]) -> str:
     return "".join(lines)
 
 
-def _notices(p: Project, jev, prompts: Prompts, choices: dict[int, Choice]) -> None:
+def _notices(p: Project, judge, prompts: Prompts, choices: dict[int, Choice]) -> None:
     """What the user must know about how far these labels can be trusted."""
     names = {i: c.name for i, c in prompts.classes.items()}
     skipped = [name for i, name in names.items() if i not in choices]
@@ -88,9 +89,9 @@ def _notices(p: Project, jev, prompts: Prompts, choices: dict[int, Choice]) -> N
     elif uncalibrated:
         print(f"Cảnh báo: chưa hiệu chỉnh, dùng mặc định: {', '.join(uncalibrated)}")
     without = [names[i] for i, c in choices.items() if not c.judge]
-    if jev is not None and without:
-        print(f"Jev đang bật nhưng không dùng Jev: {', '.join(without)} (chỉ dùng khi calibrate thấy có lợi; "
-              "nếu bật Jev sau khi hiệu chỉnh, chạy lại anno-sam3 calibrate)")
+    if judge is not None and without:
+        print(f"Bộ lọc đang bật nhưng không dùng cho: {', '.join(without)} (chỉ dùng khi calibrate thấy có lợi; "
+              "nếu bật bộ lọc sau khi hiệu chỉnh, chạy lại anno-sam3 calibrate)")
     never_found = []
     if p.calibration_yaml.exists():
         never_found = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8")).get("weak") or []
@@ -99,9 +100,9 @@ def _notices(p: Project, jev, prompts: Prompts, choices: dict[int, Choice]) -> N
         print(f"Lớp yếu (recall < 0.5 khi hiệu chỉnh, cần gán tay): {', '.join(weak)}")
 
 
-def run(p: Project, sam, jev, prompts: Prompts) -> int:
+def run(p: Project, sam, judge, prompts: Prompts) -> int:
     start = time.monotonic()
-    choices = _checked_plan(p, jev, prompts)
+    choices = _checked_plan(p, judge, prompts)
     pending = []
     for path in files.images(p.images):
         if files.label(p.labels, path.name).exists():
@@ -114,7 +115,7 @@ def run(p: Project, sam, jev, prompts: Prompts) -> int:
     for n, path in enumerate(pending, 1):
         error = p.errors / f"{path.name}.txt"
         try:
-            found = detect_image(p, sam, jev, path, choices, prompts)
+            found = detect_image(p, sam, judge, path, choices, prompts)
             text = _yolo(found, load_image(path).size)
             if files.write_new(files.label(p.labels, path.name), text):
                 done += 1
@@ -129,15 +130,15 @@ def run(p: Project, sam, jev, prompts: Prompts) -> int:
     for i in choices:
         print(f"  {prompts.classes[i].name}: {count[i]} box")
     print(f"Ảnh lỗi: {failed}" + (f" (xem {p.errors})" if failed else ""))
-    if jev is not None:
-        print(f"Token Jev: {jev.tokens}")
+    if judge is not None:
+        print(f"Token bộ lọc: {judge.tokens}")
     print(f"Thời gian: {time.monotonic() - start:.1f} giây")
-    _notices(p, jev, prompts, choices)
+    _notices(p, judge, prompts, choices)
     return 1 if failed else 0
 
 
-def preview(p: Project, sam, jev, prompts: Prompts, n: int) -> int:
-    choices = _checked_plan(p, jev, prompts)
+def preview(p: Project, sam, judge, prompts: Prompts, n: int) -> int:
+    choices = _checked_plan(p, judge, prompts)
     chosen = files.images(p.images)[:n]
     if chosen:
         sam.load()
@@ -145,7 +146,7 @@ def preview(p: Project, sam, jev, prompts: Prompts, n: int) -> int:
     failed = 0
     for path in chosen:
         try:
-            found = detect_image(p, sam, jev, path, choices, prompts)
+            found = detect_image(p, sam, judge, path, choices, prompts)
             image = load_image(path)
             draw = ImageDraw.Draw(image)
             width = max(2, max(image.size) // 600)
@@ -160,7 +161,7 @@ def preview(p: Project, sam, jev, prompts: Prompts, n: int) -> int:
             failed += 1
             print(f"{path.name}: lỗi: {e}")
     print(f"Ảnh xem trước: {p.preview}")
-    if jev is not None:
-        print(f"Token Jev: {jev.tokens}")
-    _notices(p, jev, prompts, choices)
+    if judge is not None:
+        print(f"Token bộ lọc: {judge.tokens}")
+    _notices(p, judge, prompts, choices)
     return 1 if failed else 0

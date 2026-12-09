@@ -84,7 +84,7 @@ def test_jev_failure_leaves_no_label(dataset):
 
 
 def test_calibrated_jev_is_never_silently_dropped(dataset):
-    with pytest.raises(ValueError, match="Jev"):
+    with pytest.raises(ValueError, match="bộ lọc"):
         run(calibrated(dataset, judge=True), FakeSam(finds_square), None, PROMPTS)
     assert not list(dataset.labels.glob("*.txt"))
 
@@ -106,7 +106,7 @@ def test_jev_rescoring_and_floor(dataset):
 def test_jev_notice_when_enabled_but_class_does_not_use_it(dataset, capsys):
     run(calibrated(dataset), FakeSam(finds_square), FakeJev(), PROMPTS)
     out = capsys.readouterr().out
-    assert "không dùng Jev: pothole" in out and "chạy lại anno-sam3 calibrate" in out
+    assert "không dùng cho: pothole" in out and "chạy lại anno-sam3 calibrate" in out
 
 
 def test_stale_calibration_refused(dataset):

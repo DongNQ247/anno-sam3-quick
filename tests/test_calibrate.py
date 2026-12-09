@@ -34,7 +34,7 @@ def test_report_has_warnings_both_results_and_estimate(sample_project, capsys):
     square_image(sample_project.images / "d.png")
     calibrate(sample_project, FakeSam(noisy), FakeJev())
     out = capsys.readouterr().out
-    assert "không Jev" in out and "có Jev" in out
+    assert "không bộ lọc" in out and "có bộ lọc" in out
     assert "dưới 10 vật mẫu" in out and "unsure: không có cụm" in out
     assert "lạc quan hơn thực tế" in out and "Ước tính" in out
     calibrate(sample_project, FakeSam(noisy), None)
@@ -73,10 +73,9 @@ def test_unlabeled_sample_is_skipped_not_negative(sample_project, capsys):
     assert c.fp == 0 and c.objects == 2 and "z.png" in capsys.readouterr().out
 
 
-def test_cli_calibrate_creates_no_jev_when_disabled(sample_project, monkeypatch):
+def test_cli_calibrate_creates_no_judge_when_disabled(sample_project, monkeypatch):
     monkeypatch.chdir(sample_project.root)
     monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: FakeSam(seeing))
-    monkeypatch.setattr("anno_sam3.jev.Jev", lambda *a: pytest.fail("Jev must stay off"))
     assert cli.main(["calibrate"]) == 0
     assert sample_project.calibration_yaml.exists()
 

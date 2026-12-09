@@ -1,5 +1,8 @@
 
+import json
+
 import pytest
+import yaml
 from PIL import Image, ImageDraw
 
 from anno_sam3 import config
@@ -97,3 +100,25 @@ def sample_project(project):
         square_image(project.samples_images / f"{name}.png")
         (project.samples_labels / f"{name}.txt").write_text("0 0.125 0.25 0.05 0.1\n")
     return project
+
+
+@pytest.fixture
+def prompts():
+    return config.parse_prompts(yaml.safe_load(PROMPTS_YAML), {0: "pothole", 3: "unsure"})
+
+
+@pytest.fixture
+def changed_prompts():
+    return config.parse_prompts(
+        yaml.safe_load(PROMPTS_YAML.replace("Material is lost.", "A hole.")), {0: "pothole", 3: "unsure"}
+    )
+
+
+def set_engine(p, engine, section="judge", **extra):
+    """Choose `judge.engine` (or `compile.engine` with section="compile") in the project's config.json."""
+    data = json.loads(p.config_path.read_text())
+    data[section]["engine"] = engine
+    for key, value in extra.items():
+        data[section][key] = value
+    p.config_path.write_text(json.dumps(data))
+    p.__dict__.pop("config", None)

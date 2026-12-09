@@ -4,14 +4,18 @@ import argparse
 import sys
 from pathlib import Path
 
-from anno_sam3 import calibrate, compile, config, detect, env, judge, run
+from anno_sam3 import calibrate, compile, config, detect, env, judge, run, setup
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anno-sam3")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("init", help="tạo thư mục và file mẫu")
+    init = commands.add_parser("init", help="tạo thư mục và file mẫu, hỏi engine, khoá API và checkpoint")
+    init.add_argument("--compile", help="agent cho compile: claude, codex, agy")
+    init.add_argument("--judge", help="bộ lọc box: none, jev, gemini, claude, codex, agy")
+    init.add_argument("--checkpoint", help="đường dẫn sam3.pt")
+    init.add_argument("--no-input", action="store_true", help="không hỏi; dùng cờ, giá trị cũ hoặc mặc định")
     commands.add_parser("compile", help="đổi label.md thành prompts.yaml").add_argument(
         "--force", action="store_true", help="ghi đè prompts.yaml"
     )
@@ -29,12 +33,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
-def _init(p: Project) -> int:
-    created, kept = config.init(p.root)
-    for name in created:
-        print(f"tạo {name}")
-    for name in kept:
-        print(f"giữ {name}")
+def _init(p: Project, args: argparse.Namespace) -> int:
+    interactive = sys.stdin.isatty() and not args.no_input
+    setup.run_init(p.root, args.compile, args.judge, args.checkpoint, interactive)
     return 0
 
 
@@ -56,7 +57,7 @@ def _models(p: Project, prompts: Prompts) -> tuple:
 
 def _command(args: argparse.Namespace, p: Project) -> int:
     if args.command == "init":
-        return _init(p)
+        return _init(p, args)
     if args.command == "compile":
         return _compile(p, args.force)
     prompts = load_prompts(p)

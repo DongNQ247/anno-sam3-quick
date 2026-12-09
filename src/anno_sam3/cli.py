@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from anno_sam3 import calibrate, compile, config, detect, env, judge, run, setup
+from anno_sam3 import calibrate, compile, config, detect, doctor, env, judge, run, setup
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
@@ -16,6 +16,9 @@ def main(argv: list[str] | None = None) -> int:
     init.add_argument("--judge", help="bộ lọc box: none, jev, gemini, claude, codex, agy")
     init.add_argument("--checkpoint", help="đường dẫn sam3.pt")
     init.add_argument("--no-input", action="store_true", help="không hỏi; dùng cờ, giá trị cũ hoặc mặc định")
+    commands.add_parser("doctor", help="kiểm tra cấu hình và môi trường").add_argument(
+        "--online", action="store_true", help="gọi thử bộ lọc và agent (tốn ít token)"
+    )
     commands.add_parser("compile", help="đổi label.md thành prompts.yaml").add_argument(
         "--force", action="store_true", help="ghi đè prompts.yaml"
     )
@@ -39,6 +42,14 @@ def _init(p: Project, args: argparse.Namespace) -> int:
     return 0
 
 
+def _doctor(p: Project, online: bool) -> int:
+    labels = {"ok": "[ok]", "warn": "[cảnh báo]", "fail": "[lỗi]"}
+    results = doctor.check(p, online=online)
+    for c in results:
+        print(f"{labels[c.status]} {c.name}: {c.message}")
+    return 1 if any(c.status == "fail" for c in results) else 0
+
+
 def _compile(p: Project, force: bool) -> int:
     cfg = config.compile_config(p)
     print(f"Gọi {cfg['engine']}...", flush=True)
@@ -58,6 +69,8 @@ def _models(p: Project, prompts: Prompts) -> tuple:
 def _command(args: argparse.Namespace, p: Project) -> int:
     if args.command == "init":
         return _init(p, args)
+    if args.command == "doctor":
+        return _doctor(p, args.online)
     if args.command == "compile":
         return _compile(p, args.force)
     prompts = load_prompts(p)

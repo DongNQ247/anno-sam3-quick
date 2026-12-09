@@ -5,7 +5,7 @@ import pytest
 from conftest import set_engine
 from PIL import Image
 
-from anno_sam3 import judge
+from anno_sam3 import config, judge
 from anno_sam3.agent_judge import AgentJudge, AgentJudgeError
 
 CFG = {"engine": "claude", "retries": 2}
@@ -122,3 +122,9 @@ def test_signature_covers_prompt_template_and_sheet_layout(prompts, monkeypatch)
         with monkeypatch.context() as m:
             m.setattr(agent_judge, name, value)
             assert sig() != base, name
+
+
+def test_codex_prompt_comes_before_the_variadic_image_flag():
+    """`codex exec -i` takes many files and would swallow a prompt placed after it (seen with the real CLI)."""
+    command = json.loads(config.template("config.json"))["judge"]["agent"]["commands"]["codex"]
+    assert command.index("{prompt}") < command.index("-i") < command.index("{image}")

@@ -108,3 +108,8 @@ def load_prompts(p: Project) -> Prompts:
     except yaml.YAMLError as e:
         raise ValueError(f"prompts.yaml không đọc được: {e}") from e
     return parse_prompts(data, p.classes)
+
+
+def compile_config(p: Project) -> dict:
+    """The `compile` section of config.json; a project made before it existed gets the template's."""
+    return p.config.get("compile") or json.loads(template("config.json"))["compile"]

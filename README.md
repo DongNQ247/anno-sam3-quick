@@ -15,14 +15,17 @@ ln -s /đường/dẫn/sam3.pt models/sam3.pt
 ```
 
 Các lệnh dưới đây chạy trong thư mục dự án gán nhãn. Khoá API đặt bằng biến môi trường (công cụ không đọc `.env`):
-`SHOPDONK_API_KEY` cho `compile`, `TYPESAFE_API_KEY` khi bật Jev.
+`TYPESAFE_API_KEY` khi bật Jev.
+
+`compile` không cần khoá: nó gọi CLI agent đã đăng nhập sẵn. Chọn bằng `compile.engine` trong `config.json`:
+`claude` (mặc định), `codex` hoặc `agy`. Lệnh gọi từng CLI nằm ở `compile.commands`.
 
 ## Năm lệnh
 
 | Lệnh | Việc |
 |---|---|
 | `anno-sam3 init` | Tạo thư mục và file mẫu, giữ file đã có |
-| `anno-sam3 compile [--force]` | Một request văn bản: `label.md` + tên class → `prompts.yaml` |
+| `anno-sam3 compile [--force]` | Một lần gọi agent: `label.md` + tên class → `prompts.yaml` |
 | `anno-sam3 calibrate` | Chạy trên ảnh mẫu, chọn cấu hình từng lớp, ghi `calibration.yaml`, in báo cáo |
 | `anno-sam3 preview N` | Chạy N ảnh đầu, vẽ box ra `work/preview/`, không ghi nhãn |
 | `anno-sam3 run` | Gán nhãn mọi ảnh chưa có file nhãn |
@@ -36,7 +39,7 @@ Thứ tự thường dùng: `init` → sửa `label.md`, `datasets/data.yaml`, b
 
 | File | Ý nghĩa |
 |---|---|
-| `config.json` | Endpoint, checkpoint, bật Jev (`jev.enabled`, mặc định tắt) |
+| `config.json` | Agent cho `compile`, checkpoint, bật Jev (`jev.enabled`, mặc định tắt) |
 | `prompts.yaml` | `compile` tạo, sửa tay được |
 | `calibration.yaml` | `calibrate` tạo. Sửa `prompts.yaml` (kể cả `jev`, `other`, `ignore_classes`) thì phải `calibrate` lại. Lớp không cấu hình nào tìm được vật nằm ở `weak` và chạy theo mặc định |
 | `datasets/labels/*.txt` | Ảnh đã gán. Không bao giờ bị ghi đè; xoá file để gán lại |
@@ -51,7 +54,7 @@ Bật Jev sau khi đã hiệu chỉnh thì phải chạy lại `calibrate`; Jev 
 
 ## Dữ liệu gửi ra ngoài
 
-- `compile`: nội dung `label.md` và tên các class. Không gửi ảnh.
+- `compile`: nội dung `label.md` và tên các class, gửi qua CLI agent đã chọn. Không gửi ảnh; agent chạy trong thư mục rỗng.
 - Jev (chỉ khi bật): vùng cắt của ảnh quanh từng box ứng viên, cùng mô tả các lớp. Ảnh mẫu cũng được gửi khi `calibrate`.
 - SAM3 chạy hoàn toàn trên máy.
 

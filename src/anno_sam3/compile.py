@@ -1,37 +1,56 @@
-"""One text request that turns label.md into prompts.yaml."""
+"""One agent CLI call that turns label.md into prompts.yaml."""
 
 import os
-import time
+import signal
+import subprocess
+import tempfile
+from collections.abc import Callable
 from dataclasses import asdict
 
-import openai
 import yaml
 
 from anno_sam3 import config, files
 from anno_sam3.config import Project, Prompts
 
-NO_RETRY = {401, 403, 413}
-
 
 class BadReply(ValueError):
-    """The endpoint answered with something that cannot be used."""
+    """The agent answered with something that cannot be used."""
 
 
-def client(cfg: dict) -> openai.OpenAI:
-    return openai.OpenAI(
-        base_url=cfg["base_url"], api_key=os.environ[cfg["key_env"]], timeout=cfg["timeout"], max_retries=0
-    )
+class AgentError(RuntimeError):
+    """The agent CLI is missing, failed or timed out."""
 
 
-def _ask(client, cfg: dict, content: str) -> str:
-    try:
-        response = client.chat.completions.create(model=cfg["model"], messages=[{"role": "user", "content": content}])
-        text = response.choices[0].message.content
-    except (ValueError, AttributeError, IndexError, TypeError) as e:
-        raise BadReply(f"phản hồi sai định dạng: {e}") from e
-    if not text or not text.strip():
-        raise BadReply("phản hồi rỗng")
-    return text
+def ask_agent(cfg: dict) -> Callable[[str], str]:
+    """`prompt -> reply` through the configured CLI, run in an empty directory; only its stdout is the reply."""
+    engine = cfg["engine"]
+    if engine not in cfg["commands"]:
+        raise ValueError(f"compile.engine '{engine}' không có trong compile.commands: {', '.join(cfg['commands'])}")
+    command, seconds = cfg["commands"][engine], cfg["timeout"]
+
+    def ask(prompt: str) -> str:
+        argv = [part.replace("{prompt}", prompt) for part in command]
+        with tempfile.TemporaryDirectory() as empty:
+            try:
+                proc = subprocess.Popen(
+                    argv, cwd=empty, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    encoding="utf-8", errors="replace", start_new_session=True,
+                )
+            except FileNotFoundError as e:
+                raise AgentError(f"không tìm thấy lệnh {argv[0]}") from e
+            try:
+                out, err = proc.communicate(timeout=seconds)
+            except subprocess.TimeoutExpired as e:
+                raise AgentError(f"{engine} chạy quá {seconds} giây") from e
+            finally:
+                if proc.poll() is None:  # timeout or Ctrl+C: the agent has its own session, stop all of it
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+        if proc.returncode:
+            raise AgentError(f"{engine} thoát mã {proc.returncode}: {(err or out).strip()[-500:]}")
+        return out
+
+    return ask
 
 
 def _parse(text: str, classes: dict[int, str]) -> Prompts:
@@ -43,21 +62,20 @@ def _parse(text: str, classes: dict[int, str]) -> Prompts:
         raise BadReply(f"phản hồi không dùng được ({e}): {text.strip()[:200]}") from e
 
 
-def compile_prompts(p: Project, client, force: bool = False, sleep=time.sleep) -> Prompts:
+def compile_prompts(p: Project, ask: Callable[[str], str], force: bool = False) -> Prompts:
     if p.prompts_yaml.exists() and not force:
         raise FileExistsError(f"Đã có {p.prompts_yaml.name}; dùng --force để tạo lại")
-    cfg = p.config["api"]
     classes = "\n".join(f"{i}: {name}" for i, name in p.classes.items())
     content = config.template("compile.md").replace("{classes}", classes)
     content = content.replace("{label}", p.label_md.read_text(encoding="utf-8"))
-    for attempt in range(cfg["retries"] + 1):
+    retries = config.compile_config(p)["retries"]
+    for attempt in range(retries + 1):  # only a bad answer is retried; a failing CLI stops at once
         try:
-            prompts = _parse(_ask(client, cfg, content), p.classes)
+            prompts = _parse(ask(content), p.classes)
             break
-        except (openai.OpenAIError, BadReply) as e:
-            if getattr(e, "status_code", None) in NO_RETRY or attempt == cfg["retries"]:
+        except BadReply:
+            if attempt == retries:
                 raise
-            sleep(2 ** (attempt + 1))
     data = {
         "classes": {i: asdict(c) for i, c in prompts.classes.items()},
         "ignore_classes": prompts.ignore,

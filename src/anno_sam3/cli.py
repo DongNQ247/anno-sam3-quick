@@ -5,8 +5,6 @@ import os
 import sys
 from pathlib import Path
 
-import openai
-
 from anno_sam3 import calibrate, compile, config, detect, jev, run
 from anno_sam3.config import Project, Prompts, load_prompts
 
@@ -26,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         return _command(args, Project(Path.cwd()))
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, RuntimeError, openai.OpenAIError, jev.JevError) as e:
+    except (OSError, ValueError, RuntimeError, jev.JevError) as e:
         print(f"Lỗi: {e}", file=sys.stderr)
         return 1
 
@@ -48,10 +46,9 @@ def _init(p: Project) -> int:
 
 
 def _compile(p: Project, force: bool) -> int:
-    cfg = p.config["api"]
-    if not _has_key(cfg):
-        return 1
-    prompts = compile.compile_prompts(p, compile.client(cfg), force=force)
+    cfg = config.compile_config(p)
+    print(f"Gọi {cfg['engine']}...", flush=True)
+    prompts = compile.compile_prompts(p, compile.ask_agent(cfg), force=force)
     print(f"Đã ghi {p.prompts_yaml.name}")
     for c in prompts.classes.values():
         if not c.sam3:

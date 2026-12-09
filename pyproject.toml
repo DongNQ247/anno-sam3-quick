@@ -17,7 +17,6 @@ dependencies = [
     "pycocotools",
     "psutil",
     "typesafe-sdk>=0.7.5,<0.8",
-    "openai>=3,<4",
     "Pillow>=10.1",
     "PyYAML>=6",
 ]

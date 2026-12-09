@@ -24,7 +24,7 @@ class Choice:
     phrases: list[str]
     mode: str
     threshold: float
-    jev: bool
+    judge: bool
     objects: int
     tp: int
     fp: int
@@ -78,17 +78,17 @@ def score(
 
 
 def fingerprint(prompts: Prompts) -> str:
-    classes = [[i, c.name, c.sam3, c.jev] for i, c in sorted(prompts.classes.items())]
-    source = [classes, sorted(prompts.ignore), prompts.other]
+    classes = [[i, c.name, c.sam3, c.describe] for i, c in sorted(prompts.classes.items())]
+    source = ["v2", classes, sorted(prompts.ignore), prompts.other]
     return hashlib.sha256(json.dumps(source).encode()).hexdigest()[:16]
 
 
-def _best_threshold(merged: dict, truth: dict, ignore: dict, phrases: list[str], mode: str, jev: bool) -> Choice:
+def _best_threshold(merged: dict, truth: dict, ignore: dict, phrases: list[str], mode: str, judge: bool) -> Choice:
     options = []
     for threshold in THRESHOLDS:
         kept = {name: [d for d in dets if d[0] >= threshold] for name, dets in merged.items()}
         tp, fp, objects = score(kept, truth, ignore)
-        options.append(Choice(phrases, mode, threshold, jev, objects, tp, fp))
+        options.append(Choice(phrases, mode, threshold, judge, objects, tp, fp))
     return max(options, key=lambda c: (f1(c), c.threshold))
 
 
@@ -183,7 +183,7 @@ def calibrate(p: Project, sam, jev) -> dict[int, Choice]:
             print(f"{c.name} có Jev: {_line(other)}")
             if f1(other) - f1(best) >= JEV_GAIN - 1e-9:
                 best = other
-            print(f"{c.name}: {'dùng' if best.jev else 'không dùng'} Jev")
+            print(f"{c.name}: {'dùng' if best.judge else 'không dùng'} Jev")
         if best.tp:
             choices[i] = best
         if best.objects < 10:

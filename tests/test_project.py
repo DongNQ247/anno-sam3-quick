@@ -8,7 +8,7 @@ def test_init_creates_then_keeps(tmp_path):
     assert {"config.json", "label.md", "datasets/data.yaml"} <= set(created) and not kept
     assert (tmp_path / "samples/images").is_dir() and (tmp_path / "models").is_dir()
     assert config.init(tmp_path)[0] == []
-    assert config.Project(tmp_path).config["jev"]["enabled"] is False
+    assert config.Project(tmp_path).config["judge"]["engine"] == "none"
 
 
 def test_duplicate_stem_is_an_error(tmp_path):

@@ -49,9 +49,9 @@ class Jev:
         self.client = client
         self.tokens = 0
         self.names = [c.name for c in prompts.classes.values()] + ["other"]
-        lines = [f"{c.name}: {c.jev or c.name}" for c in prompts.classes.values()]
+        lines = [f"{c.name}: {c.describe or c.name}" for c in prompts.classes.values()]
         self.document = "\n".join([INTRO, *lines, f"other: {prompts.other}"])
-        source = json.dumps([cfg["model"], [[c.name, c.jev] for c in prompts.classes.values()], prompts.other])
+        source = json.dumps([cfg["model"], [[c.name, c.describe] for c in prompts.classes.values()], prompts.other])
         self.signature = hashlib.sha256(source.encode()).hexdigest()
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:

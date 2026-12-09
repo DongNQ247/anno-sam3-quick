@@ -39,7 +39,7 @@ def _checked_plan(p: Project, jev, prompts: Prompts) -> dict[int, Choice]:
     choices = plan(p, prompts)
     if not choices:
         raise ValueError("Không lớp nào có cụm cho SAM3: sửa sam3 trong prompts.yaml")
-    needs = [prompts.classes[i].name for i, c in choices.items() if c.jev]
+    needs = [prompts.classes[i].name for i, c in choices.items() if c.judge]
     if needs and jev is None:
         raise ValueError(
             f"Hiệu chỉnh dùng Jev cho {', '.join(needs)} nhưng Jev đang tắt: bật jev.enabled trong config.json "
@@ -57,7 +57,7 @@ def detect_image(
     found: list[tuple[int, Det]] = []
     for i, c in choices.items():
         dets = merge([d for phrase in c.phrases for d in boxes[c.mode][phrase]])
-        if c.jev:
+        if c.judge:
             dets = [d for d in dets if d[0] >= JEV_FLOOR]
             answers = jev.ask(p, path, [box for _, box in dets]) if dets else []
             name = prompts.classes[i].name
@@ -87,7 +87,7 @@ def _notices(p: Project, jev, prompts: Prompts, choices: dict[int, Choice]) -> N
         print("Cảnh báo: chưa hiệu chỉnh (không có calibration.yaml), dùng mọi cụm, 2x2, ngưỡng 0.5")
     elif uncalibrated:
         print(f"Cảnh báo: chưa hiệu chỉnh, dùng mặc định: {', '.join(uncalibrated)}")
-    without = [names[i] for i, c in choices.items() if not c.jev]
+    without = [names[i] for i, c in choices.items() if not c.judge]
     if jev is not None and without:
         print(f"Jev đang bật nhưng không dùng Jev: {', '.join(without)} (chỉ dùng khi calibrate thấy có lợi; "
               "nếu bật Jev sau khi hiệu chỉnh, chạy lại anno-sam3 calibrate)")

@@ -16,7 +16,7 @@ def test_score_ignores_unsure_overlap():
 def test_picks_best_mode_phrase_threshold(sample_project):
     sam = FakeSam(seeing)
     c = calibrate(sample_project, sam, None)[0]
-    assert (c.mode, c.phrases, c.tp, c.fp, c.objects, c.jev) == ("2x2", ["good"], 2, 0, 2, False)
+    assert (c.mode, c.phrases, c.tp, c.fp, c.objects, c.judge) == ("2x2", ["good"], 2, 0, 2, False)
     assert c.threshold == 0.8  # ties go to the higher threshold
     saved = yaml.safe_load(sample_project.calibration_yaml.read_text())
     assert saved["fingerprint"] == fingerprint(load_prompts(sample_project))
@@ -25,9 +25,9 @@ def test_picks_best_mode_phrase_threshold(sample_project):
 
 def test_jev_used_only_when_it_helps(sample_project):
     helpful = calibrate(sample_project, FakeSam(noisy), FakeJev())[0]
-    assert helpful.jev is True and (helpful.tp, helpful.fp) == (2, 0)
+    assert helpful.judge is True and (helpful.tp, helpful.fp) == (2, 0)
     useless = calibrate(sample_project, FakeSam(noisy), FakeJev(lambda box: 0.5))[0]
-    assert useless.jev is False and (useless.tp, useless.fp) == (2, 2)
+    assert useless.judge is False and (useless.tp, useless.fp) == (2, 2)
 
 
 def test_report_has_warnings_both_results_and_estimate(sample_project, capsys):
@@ -75,7 +75,7 @@ def test_unlabeled_sample_is_skipped_not_negative(sample_project, capsys):
 
 def test_cli_calibrate_creates_no_jev_when_disabled(sample_project, monkeypatch):
     monkeypatch.chdir(sample_project.root)
-    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, root: FakeSam(seeing))
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: FakeSam(seeing))
     monkeypatch.setattr("anno_sam3.jev.Jev", lambda *a: pytest.fail("Jev must stay off"))
     assert cli.main(["calibrate"]) == 0
     assert sample_project.calibration_yaml.exists()

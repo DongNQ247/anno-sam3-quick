@@ -14,7 +14,7 @@ classes:
   0:
     name: <the class name, copied exactly>
     sam3: ["<phrase>", "<phrase>"]
-    jev: "<description>"
+    describe: "<description>"
 ignore_classes: []
 other: "<description>"
 
@@ -23,5 +23,5 @@ other: "<description>"
   detector only understands noun phrases: do not write rules, conditions or negations.
 - A class that means "not sure", "ignore" or "cannot be judged" gets `sam3: []` and its class_id goes into
   `ignore_classes`. A class that no visual noun phrase can describe also gets `sam3: []`.
-- `jev`: one English description of what belongs to the class and what does not, following the rules.
+- `describe`: one English description of what belongs to the class and what does not, following the rules.
 - `other`: one English description of the things in these images that are easy to mistake for a class.

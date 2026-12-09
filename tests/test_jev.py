@@ -9,7 +9,7 @@ from typesafe_sdk import RetryPolicy, TypeSafeClient, TypeSafeError
 from anno_sam3.config import ClassPrompt, Prompts
 from anno_sam3.jev import Jev, JevError
 
-CFG = {"enabled": True, "model": "jev-1.14.0", "key_env": "TYPESAFE_API_KEY", "timeout": 5, "retries": 2}
+CFG = {"model": "jev-1.14.0", "key_env": "TYPESAFE_API_KEY", "timeout": 5, "retries": 2}
 PROMPTS = Prompts(
     {0: ClassPrompt("pothole", ["pothole"], "Material is lost."), 3: ClassPrompt("unsure", [], "")}, [3], "Cracks."
 )

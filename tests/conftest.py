@@ -47,8 +47,8 @@ def image_file(tmp_path):
 
 PROMPTS_YAML = """
 classes:
-  0: {name: pothole, sam3: [good, bad], jev: "Material is lost."}
-  3: {name: unsure, sam3: [], jev: "Cannot be judged."}
+  0: {name: pothole, sam3: [good, bad], describe: "Material is lost."}
+  3: {name: unsure, sam3: [], describe: "Cannot be judged."}
 ignore_classes: [3]
 other: "Cracks."
 """

@@ -60,7 +60,7 @@ def init(root: Path) -> tuple[list[str], list[str]]:
 class ClassPrompt:
     name: str
     sam3: list[str]
-    jev: str
+    describe: str
 
 
 @dataclass
@@ -87,12 +87,14 @@ def parse_prompts(data: dict, classes: dict[int, str]) -> Prompts:
             raise ValueError(f"lớp {i}: name phải là {name!r}")
         if name == "other":
             raise ValueError("không lớp nào được tên là other")
-        phrases, jev = entry.get("sam3"), entry.get("jev") or ""
+        if "jev" in entry and "describe" not in entry:
+            raise ValueError(f"lớp {name}: trường jev đã đổi tên describe (sửa prompts.yaml hoặc compile --force)")
+        phrases, describe = entry.get("sam3"), entry.get("describe") or ""
         if not isinstance(phrases, list) or len(phrases) > 4 or not all(map(_text, phrases)):
             raise ValueError(f"lớp {name}: sam3 phải là 0–4 chuỗi không rỗng")
-        if not isinstance(jev, str):
-            raise ValueError(f"lớp {name}: jev phải là chuỗi")
-        parsed[i] = ClassPrompt(name, list(dict.fromkeys(phrases)), jev)
+        if not isinstance(describe, str):
+            raise ValueError(f"lớp {name}: describe phải là chuỗi")
+        parsed[i] = ClassPrompt(name, list(dict.fromkeys(phrases)), describe)
     ignore = data.get("ignore_classes") or []
     if not isinstance(ignore, list) or not all(i in classes for i in ignore):
         raise ValueError("ignore_classes phải là danh sách class_id có trong data.yaml")
@@ -122,3 +124,14 @@ def checkpoint_path(p: Project) -> Path:
 def compile_config(p: Project) -> dict:
     """The `compile` section of config.json; a project made before it existed gets the template's."""
     return p.config.get("compile") or json.loads(template("config.json"))["compile"]
+
+
+def judge_config(p: Project) -> dict:
+    """The `judge` section of config.json; an old `jev` section is explained, not guessed."""
+    section = p.config.get("judge")
+    if section is None:
+        raise ValueError(
+            "config.json dùng mục jev cũ: xoá mục jev và thêm mục judge như file mẫu "
+            '(templates/config.json, "engine": "none" để tắt bộ lọc), hoặc chạy lại anno-sam3 init'
+        )
+    return section

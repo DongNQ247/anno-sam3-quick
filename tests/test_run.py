@@ -32,7 +32,7 @@ def dataset(project):
 
 
 def calibrated(p, **choice):
-    base = {"phrases": ["good"], "mode": "2x2", "threshold": 0.5, "jev": False, "objects": 10, "tp": 9, "fp": 1}
+    base = {"phrases": ["good"], "mode": "2x2", "threshold": 0.5, "judge": False, "objects": 10, "tp": 9, "fp": 1}
     data = {"fingerprint": fingerprint(PROMPTS), "classes": {0: base | choice}}
     p.calibration_yaml.write_text(yaml.safe_dump(data))
     return p
@@ -79,13 +79,13 @@ def test_jev_failure_leaves_no_label(dataset):
         def ask(self, p, path, boxes):
             raise JevError("down")
 
-    assert run(calibrated(dataset, jev=True), FakeSam(finds_square), FailingJev(), PROMPTS) == 1
+    assert run(calibrated(dataset, judge=True), FakeSam(finds_square), FailingJev(), PROMPTS) == 1
     assert not label_of(dataset, "a.png").exists()
 
 
 def test_calibrated_jev_is_never_silently_dropped(dataset):
     with pytest.raises(ValueError, match="Jev"):
-        run(calibrated(dataset, jev=True), FakeSam(finds_square), None, PROMPTS)
+        run(calibrated(dataset, judge=True), FakeSam(finds_square), None, PROMPTS)
     assert not list(dataset.labels.glob("*.txt"))
 
 
@@ -97,7 +97,7 @@ def test_jev_rescoring_and_floor(dataset):
 
     jev = FakeJev()
     dets = detect_image(
-        dataset, FakeSam(answer), jev, dataset.images / "a.png", plan(calibrated(dataset, jev=True), PROMPTS), PROMPTS
+        dataset, FakeSam(answer), jev, dataset.images / "a.png", plan(calibrated(dataset, judge=True), PROMPTS), PROMPTS
     )
     assert [(cls, round(score, 2)) for cls, (score, _) in dets] == [(0, 0.95)]
     assert len(jev.asked) == 2  # the 0.15 box is never sent
@@ -119,7 +119,7 @@ def test_default_plan_without_calibration(dataset):
     choice = plan(dataset, load_prompts(dataset))
     assert list(choice) == [0]
     c = choice[0]
-    assert (c.phrases, c.mode, c.threshold, c.jev) == (["good", "bad"], "2x2", 0.5, False)
+    assert (c.phrases, c.mode, c.threshold, c.judge) == (["good", "bad"], "2x2", 0.5, False)
 
 
 def test_nothing_to_detect_is_an_error_not_empty_labels(dataset):
@@ -145,11 +145,11 @@ def test_preview_writes_images_only(dataset):
 
 def test_cli_run_and_preview(dataset, monkeypatch, capsys):
     monkeypatch.chdir(dataset.root)
-    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, root: FakeSam(finds_square))
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: FakeSam(finds_square))
     assert cli.main(["preview", "1"]) == 0
     assert cli.main(["run"]) == 0
     assert label_of(dataset, "a.png").read_text() == LINE
-    dataset.config_path.write_text(dataset.config_path.read_text().replace('"enabled": false', '"enabled": true'))
+    dataset.config_path.write_text(dataset.config_path.read_text().replace('"engine": "none"', '"engine": "jev"'))
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     assert cli.main(["run"]) == 1
     assert "TYPESAFE_API_KEY" in capsys.readouterr().err
@@ -159,7 +159,7 @@ def test_never_found_class_runs_on_defaults_and_stays_weak(dataset, capsys):
     data = {"fingerprint": fingerprint(PROMPTS), "classes": {}, "weak": [0]}
     dataset.calibration_yaml.write_text(yaml.safe_dump(data))
     c = plan(dataset, PROMPTS)[0]
-    assert (c.mode, c.threshold, c.jev) == ("2x2", 0.5, False)
+    assert (c.mode, c.threshold, c.judge) == ("2x2", 0.5, False)
     run(dataset, FakeSam(finds_square), None, PROMPTS)
     assert label_of(dataset, "a.png").read_text() == LINE
     assert "pothole" in capsys.readouterr().out.split("Lớp yếu")[1]

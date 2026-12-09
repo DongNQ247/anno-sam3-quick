@@ -60,9 +60,10 @@ def _compile(p: Project, force: bool) -> int:
 def _models(p: Project, prompts: Prompts) -> tuple | None:
     """SAM3, which loads on first use, and Jev only when enabled; None when the Jev key is missing."""
     sam = detect.Sam3(p.config["sam3"], config.checkpoint_path(p))
-    cfg = p.config["jev"]
-    if not cfg["enabled"]:
+    section = config.judge_config(p)
+    if section["engine"] == "none":
         return sam, None
+    cfg = section["jev"]
     if not _has_key(cfg):
         return None
     return sam, jev.Jev(cfg, prompts)

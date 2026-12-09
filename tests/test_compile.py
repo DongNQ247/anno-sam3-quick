@@ -10,13 +10,13 @@ from anno_sam3.config import load_prompts, parse_prompts
 
 GOOD = """
 classes:
-  0: {name: pothole, sam3: [pothole], jev: "Material is lost."}
-  3: {name: unsure, sam3: [], jev: "Cannot be judged."}
+  0: {name: pothole, sam3: [pothole], describe: "Material is lost."}
+  3: {name: unsure, sam3: [], describe: "Cannot be judged."}
 ignore_classes: [3]
 other: "Cracks, patches, shadows."
 """
 CLASSES = {0: "pothole", 3: "unsure"}
-MISSING_CLASS = 'classes:\n  0: {name: pothole, sam3: [pothole], jev: x}\nignore_classes: []\nother: y\n'
+MISSING_CLASS = 'classes:\n  0: {name: pothole, sam3: [pothole], describe: x}\nignore_classes: []\nother: y\n'
 FIVE_PHRASES = GOOD.replace("sam3: [pothole]", "sam3: [a, b, c, d, e]")
 UNKNOWN_IGNORE = GOOD.replace("ignore_classes: [3]", "ignore_classes: [7]")
 EMPTY_OTHER = GOOD.replace('other: "Cracks, patches, shadows."', 'other: ""')
@@ -77,7 +77,7 @@ def test_default_engines_are_the_three_clis(project):
 
 
 def test_old_config_without_compile_section_uses_defaults(project):
-    project.config_path.write_text(json.dumps({"api": {}, "sam3": {}, "jev": {}}))
+    project.config_path.write_text(json.dumps({"api": {}, "sam3": {}, "judge": {}}))
     assert config.compile_config(project)["engine"] == "claude"
 
 

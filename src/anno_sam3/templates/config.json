@@ -10,5 +10,18 @@
     }
   },
   "sam3": {"device": "cuda"},
-  "jev": {"enabled": false, "model": "jev-1.14.0", "key_env": "TYPESAFE_API_KEY", "timeout": 120, "retries": 2}
+  "judge": {
+    "engine": "none",
+    "jev": {"model": "jev-1.14.0", "key_env": "TYPESAFE_API_KEY", "timeout": 120, "retries": 2},
+    "gemini": {"model": "gemini-decision-1", "key_env": "GEMINI_API_KEY", "timeout": 180, "retries": 5},
+    "agent": {
+      "timeout": 600,
+      "retries": 2,
+      "commands": {
+        "claude": ["claude", "-p", "{prompt}", "--allowedTools", "Read"],
+        "codex": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "-i", "{image}", "{prompt}"],
+        "agy": ["agy", "-p", "{prompt}"]
+      }
+    }
+  }
 }

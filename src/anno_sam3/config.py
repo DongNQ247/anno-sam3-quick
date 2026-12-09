@@ -1,6 +1,7 @@
 """Project paths, configuration and classes."""
 
 import json
+import os
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -108,6 +109,14 @@ def load_prompts(p: Project) -> Prompts:
     except yaml.YAMLError as e:
         raise ValueError(f"prompts.yaml không đọc được: {e}") from e
     return parse_prompts(data, p.classes)
+
+
+def checkpoint_path(p: Project) -> Path:
+    """SAM3_CHECKPOINT (`~` expanded, relative to the project), else models/sam3.pt."""
+    value = os.environ.get("SAM3_CHECKPOINT")
+    if not value:
+        return p.root / "models/sam3.pt"
+    return p.root / Path(value).expanduser()  # an absolute path replaces the root
 
 
 def compile_config(p: Project) -> dict:

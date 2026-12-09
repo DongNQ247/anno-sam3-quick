@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from anno_sam3 import calibrate, compile, config, detect, jev, run
+from anno_sam3 import calibrate, compile, config, detect, env, jev, run
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
@@ -20,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("preview", help="vẽ box của N ảnh đầu, không ghi nhãn").add_argument("n", type=int)
     commands.add_parser("run", help="gán nhãn mọi ảnh chưa có file nhãn")
     args = parser.parse_args(argv)
+    env.apply(Path.cwd())
     try:
         return _command(args, Project(Path.cwd()))
     except KeyboardInterrupt:
@@ -58,7 +59,7 @@ def _compile(p: Project, force: bool) -> int:
 
 def _models(p: Project, prompts: Prompts) -> tuple | None:
     """SAM3, which loads on first use, and Jev only when enabled; None when the Jev key is missing."""
-    sam = detect.Sam3(p.config["sam3"], p.root)
+    sam = detect.Sam3(p.config["sam3"], config.checkpoint_path(p))
     cfg = p.config["jev"]
     if not cfg["enabled"]:
         return sam, None

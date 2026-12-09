@@ -1,0 +1,45 @@
+import os
+import stat
+from pathlib import Path
+
+from anno_sam3 import config, env
+
+
+def test_read_handles_quotes_equals_comments(tmp_path):
+    (tmp_path / ".env").write_text("# c\n\nA=1\nB=\"x y\"\nC=k=v==\nD='q'\n")
+    assert env.read(tmp_path) == {"A": "1", "B": "x y", "C": "k=v==", "D": "q"}
+
+
+def test_read_without_file_is_empty(tmp_path):
+    assert env.read(tmp_path) == {}
+
+
+def test_save_keeps_other_lines_and_mode(tmp_path):
+    (tmp_path / ".env").write_text("# keep\nA=1\nB=2\n")
+    env.save(tmp_path, {"B": "3", "C": "4"})
+    assert (tmp_path / ".env").read_text() == "# keep\nA=1\nB=3\nC=4\n"
+    assert stat.S_IMODE((tmp_path / ".env").stat().st_mode) == 0o600
+
+
+def test_save_creates_file_with_mode(tmp_path):
+    env.save(tmp_path, {"A": "x=y"})
+    assert env.read(tmp_path) == {"A": "x=y"}
+    assert stat.S_IMODE((tmp_path / ".env").stat().st_mode) == 0o600
+
+
+def test_apply_never_overrides_real_environment(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("X=file\nY=file\n")
+    monkeypatch.setenv("X", "real")
+    monkeypatch.delenv("Y", raising=False)
+    env.apply(tmp_path)
+    assert os.environ["X"] == "real" and os.environ["Y"] == "file"
+    monkeypatch.delenv("Y")
+
+
+def test_checkpoint_path(project, monkeypatch):
+    monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
+    assert config.checkpoint_path(project) == project.root / "models/sam3.pt"
+    monkeypatch.setenv("SAM3_CHECKPOINT", "~/m/sam3.pt")
+    assert config.checkpoint_path(project) == Path.home() / "m/sam3.pt"
+    monkeypatch.setenv("SAM3_CHECKPOINT", "rel/sam3.pt")
+    assert config.checkpoint_path(project) == project.root / "rel/sam3.pt"

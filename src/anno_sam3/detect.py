@@ -13,8 +13,8 @@ FLOOR = 0.1
 
 
 class Sam3:
-    def __init__(self, cfg: dict, root: Path):
-        self.checkpoint = Path(root) / cfg["checkpoint"]
+    def __init__(self, cfg: dict, checkpoint: Path):
+        self.checkpoint = Path(checkpoint)
         self.device = cfg["device"]
         self._processor = None
 

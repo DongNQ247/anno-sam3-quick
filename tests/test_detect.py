@@ -45,7 +45,7 @@ def test_load_image_applies_exif(tmp_path):
 
 def test_signature_follows_checkpoint_without_loading_model(tmp_path):
     (tmp_path / "ck.pt").write_bytes(b"abc")
-    sam = Sam3({"checkpoint": "ck.pt", "device": "cuda"}, tmp_path)
+    sam = Sam3({"device": "cuda"}, tmp_path / "ck.pt")
     assert sam.signature.startswith("3:")
 
 

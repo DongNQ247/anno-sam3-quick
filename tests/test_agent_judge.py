@@ -1,0 +1,110 @@
+import io
+import json
+
+import pytest
+from conftest import set_engine
+from PIL import Image
+
+from anno_sam3 import judge
+from anno_sam3.agent_judge import AgentJudge, AgentJudgeError
+
+CFG = {"engine": "claude", "retries": 2}
+
+
+def boxes(n):
+    return [(10.0 * i, 10.0, 10.0 * i + 30, 40.0) for i in range(n)]
+
+
+def test_sheet_and_prompt_and_scores(project, prompts, image_file):
+    seen = []
+
+    def ask(prompt, files):
+        seen.append((prompt, files))
+        return '{"1": {"pothole": 85}, "2": {"pothole": 5}}'
+
+    j = AgentJudge(CFG, prompts, "Gán ổ gà.", ask)
+    out = j.ask(project, image_file, boxes(2))
+    assert out == [{"pothole": 0.85}, {"pothole": 0.05}] and j.tokens == 0
+    assert "Gán ổ gà." in seen[0][0] and "sheet.png" in seen[0][0] and set(seen[0][1]) == {"sheet.png"}
+    assert "unsure" not in seen[0][0].split("</rules>")[1]  # a class without sam3 is not asked about
+    Image.open(io.BytesIO(seen[0][1]["sheet.png"]))
+
+
+def test_sheet_is_four_columns_of_336(project, prompts, image_file):
+    sizes = []
+
+    def ask(prompt, files):
+        sizes.append(Image.open(io.BytesIO(files["sheet.png"])).size)
+        return json.dumps({str(i + 1): {"pothole": 50} for i in range(12)})
+
+    AgentJudge(CFG, prompts, "r", ask).ask(project, image_file, boxes(5))
+    assert sizes == [(4 * 336, 2 * 336)]
+
+
+def test_twelve_per_sheet(project, prompts, image_file):
+    sheets = []
+
+    def ask(prompt, files):
+        sheets.append(prompt)
+        return json.dumps({str(i + 1): {"pothole": 50} for i in range(12)})
+
+    AgentJudge(CFG, prompts, "r", ask).ask(project, image_file, boxes(13))
+    assert len(sheets) == 2
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["sorry", '{"1": {"pothole": 85}}', '{"1": {"pothole": 150}, "2": {"pothole": 1}}', '{"1": {}, "2": {}}',
+     '{"1": {"pothole": "high"}, "2": {"pothole": 1}}', '{"1": {"pothole": -1}, "2": {"pothole": 1}}'],
+)
+def test_bad_reply_retried_then_error_never_zero(project, prompts, image_file, bad):
+    calls = []
+
+    def ask(prompt, files):
+        calls.append(1)
+        return bad
+
+    with pytest.raises(AgentJudgeError):
+        AgentJudge({**CFG, "retries": 1}, prompts, "r", ask).ask(project, image_file, boxes(2))
+    assert len(calls) == 2
+
+
+def test_bad_reply_then_good_reply_succeeds(project, prompts, image_file):
+    replies = iter(["sorry", '{"1": {"pothole": 30}}'])
+    j = AgentJudge(CFG, prompts, "r", lambda p, f: next(replies))
+    assert j.ask(project, image_file, boxes(1)) == [{"pothole": 0.3}]
+
+
+def test_reply_may_have_text_around_json(project, prompts, image_file):
+    j = AgentJudge(CFG, prompts, "r", lambda p, f: 'Here:\n```json\n{"1": {"pothole": 10}}\n```')
+    assert j.ask(project, image_file, boxes(1)) == [{"pothole": 0.1}]
+
+
+def test_cached_until_rules_change(project, prompts, image_file):
+    calls = []
+
+    def ask(prompt, files):
+        calls.append(1)
+        return '{"1": {"pothole": 10}}'
+
+    AgentJudge(CFG, prompts, "r", ask).ask(project, image_file, boxes(1))
+    AgentJudge(CFG, prompts, "r", ask).ask(project, image_file, boxes(1))
+    assert len(calls) == 1
+    AgentJudge(CFG, prompts, "r2", ask).ask(project, image_file, boxes(1))
+    assert len(calls) == 2
+
+
+def test_make_builds_agent_judge_from_config(project, prompts):
+    set_engine(project, "codex")
+    made = judge.make(project, prompts)
+    assert made.__class__.__name__ == "AgentJudge" and made.cfg["engine"] == "codex"
+
+
+def test_make_agent_without_command_is_explained(project, prompts):
+    set_engine(project, "codex")
+    data = json.loads(project.config_path.read_text())
+    del data["judge"]["agent"]["commands"]["codex"]
+    project.config_path.write_text(json.dumps(data))
+    project.__dict__.pop("config", None)
+    with pytest.raises(ValueError, match="codex"):
+        judge.make(project, prompts)

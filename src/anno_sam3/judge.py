@@ -122,4 +122,15 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
         from anno_sam3.gemini import Gemini
 
         return Gemini(section["gemini"], prompts)
-    raise NotImplementedError(f"judge.engine '{engine}' chưa có")
+    from anno_sam3 import compile
+    from anno_sam3.agent_judge import AgentJudge
+
+    agent = section["agent"]
+    if engine not in agent["commands"]:
+        raise ValueError(f"judge.engine '{engine}' không có trong judge.agent.commands: {', '.join(agent['commands'])}")
+    cfg = {"engine": engine, "timeout": agent["timeout"], "retries": agent["retries"], "commands": agent["commands"]}
+
+    def ask(prompt: str, files: dict[str, bytes]) -> str:
+        return compile.ask_agent(cfg, files)(prompt)
+
+    return AgentJudge(cfg, prompts, p.label_md.read_text(encoding="utf-8"), ask)

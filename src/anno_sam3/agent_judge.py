@@ -1,0 +1,96 @@
+"""An agent CLI as a box filter: up to 12 numbered crops on one sheet, percentages back as JSON."""
+
+import hashlib
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+from anno_sam3.config import Project, Prompts
+from anno_sam3.geometry import Box
+from anno_sam3.judge import JudgeError, ask_cached, crop, png, signature
+
+PER_SHEET = 12
+COLUMNS = 4
+CELL = 336
+
+
+class AgentJudgeError(JudgeError):
+    """The agent never gave a usable answer."""
+
+
+class _BadReply(ValueError):
+    pass
+
+
+class AgentJudge:
+    def __init__(self, cfg: dict, prompts: Prompts, rules: str, ask: Callable[[str, dict[str, bytes]], str]):
+        self.cfg = cfg
+        self.tokens = 0  # an agent CLI does not report them
+        self._ask = ask
+        self.rules = rules
+        self.names = [c.name for i, c in prompts.classes.items() if c.sam3 and i not in prompts.ignore]
+        extra = hashlib.sha256(rules.encode()).hexdigest()
+        self.signature = signature(cfg["engine"], "agent", prompts, extra)
+
+    def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
+        """Score (0-1) per asked class, one dict per box, in the order of `boxes`."""
+        return ask_cached(p, path, boxes, f".agent-{self.cfg['engine']}.json", self.signature, self._send, PER_SHEET)
+
+    def _prompt(self, count: int) -> str:
+        classes = ", ".join(f"`{n}`" for n in self.names)
+        first = {n: 85 if k == 0 else 5 for k, n in enumerate(self.names)}
+        example = json.dumps({"1": first, "2": dict.fromkeys(self.names, 0)})
+        return (
+            f"Labeling rules:\n<rules>\n{self.rules}\n</rules>\n\n"
+            f"Read the image file sheet.png in the current directory. It has {count} numbered tiles. Each tile is a "
+            "close-up of a photo with ONE red rectangle marking a candidate. For each tile decide, using the rules "
+            f"above, how likely the red rectangle encloses a real object of each of these classes: {classes}. "
+            "Judge each tile on its own. Reply with JSON only, mapping tile number to the percent chance (0-100) "
+            f"for each class, like {example}."
+        )
+
+    def _sheet(self, image: Image.Image, boxes: list[Box]) -> bytes:
+        rows = (len(boxes) + COLUMNS - 1) // COLUMNS
+        sheet = Image.new("RGB", (COLUMNS * CELL, rows * CELL), "white")
+        for j, box in enumerate(boxes):
+            tile = crop(image, box).resize((CELL, CELL))
+            draw = ImageDraw.Draw(tile)
+            draw.rectangle([0, 0, 40, 28], fill="black")
+            draw.text((8, 7), str(j + 1), fill="white")
+            sheet.paste(tile, ((j % COLUMNS) * CELL, (j // COLUMNS) * CELL))
+        return png(sheet)
+
+    def _scores(self, text: str, count: int) -> list[dict[str, float]]:
+        try:
+            data = json.loads(text[text.index("{") : text.rindex("}") + 1])
+            out = []
+            for j in range(count):
+                tile = data[str(j + 1)]
+                row = {}
+                for name in self.names:
+                    value = tile[name]
+                    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 100:
+                        raise _BadReply(f"điểm {name} của tile {j + 1} ngoài 0-100")
+                    row[name] = value / 100
+                out.append(row)
+            return out
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise _BadReply(f"{type(e).__name__}: {e}") from None
+
+    def _send(self, image: Image.Image, boxes: list[Box]) -> list[dict[str, float]]:
+        files = {"sheet.png": self._sheet(image, boxes)}
+        prompt = self._prompt(len(boxes))
+        retries = self.cfg["retries"]
+        for attempt in range(retries + 1):
+            reply = self._ask(prompt, files)
+            try:
+                return self._scores(reply, len(boxes))
+            except _BadReply as e:
+                if attempt == retries:
+                    raise AgentJudgeError(
+                        f"{self.cfg['engine']} trả lời không dùng được sau {retries + 1} lần ({e}): "
+                        f"{reply.strip()[:200]}"
+                    ) from None
+        raise AssertionError("unreachable")

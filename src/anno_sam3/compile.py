@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from dataclasses import asdict
+from pathlib import Path
 
 import yaml
 
@@ -21,16 +22,20 @@ class AgentError(RuntimeError):
     """The agent CLI is missing, failed or timed out."""
 
 
-def ask_agent(cfg: dict) -> Callable[[str], str]:
-    """`prompt -> reply` through the configured CLI, run in an empty directory; only its stdout is the reply."""
+def ask_agent(cfg: dict, images: dict[str, bytes] | None = None) -> Callable[[str], str]:
+    """`prompt -> reply` through the configured CLI, run in a directory that holds only `images` (name -> bytes);
+    only its stdout is the reply. `{image}` in the command becomes the name of the first image."""
     engine = cfg["engine"]
     if engine not in cfg["commands"]:
         raise ValueError(f"compile.engine '{engine}' không có trong compile.commands: {', '.join(cfg['commands'])}")
     command, seconds = cfg["commands"][engine], cfg["timeout"]
 
     def ask(prompt: str) -> str:
-        argv = [part.replace("{prompt}", prompt) for part in command]
+        first = next(iter(images or {}), "")
+        argv = [part.replace("{image}", first).replace("{prompt}", prompt) for part in command]
         with tempfile.TemporaryDirectory() as empty:
+            for name, data in (images or {}).items():
+                Path(empty, name).write_bytes(data)
             try:
                 proc = subprocess.Popen(
                     argv, cwd=empty, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

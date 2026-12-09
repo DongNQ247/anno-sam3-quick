@@ -126,3 +126,16 @@ def test_cli_compile_agent_failure_exits_1(project, monkeypatch, capsys):
     use_command(project, "import sys; sys.exit('boom')")
     assert cli.main(["compile"]) == 1
     assert "boom" in capsys.readouterr().err and not project.prompts_yaml.exists()
+
+
+def test_ask_agent_writes_attachments_in_empty_dir(project):
+    use_command(project, "import sys,os; print(sorted(os.listdir('.')), sys.argv[1])")
+    out = ask_agent(config.compile_config(project), {"sheet.png": b"x"})("hi")
+    assert "['sheet.png']" in out and "hi" in out
+
+
+def test_image_placeholder_is_the_first_attachment_name(project):
+    use_command(project, "import sys; print(sys.argv[1])")
+    cfg = config.compile_config(project)
+    cfg["commands"]["fake"] = cfg["commands"]["fake"][:-1] + ["{image}|{prompt}"]
+    assert ask_agent(cfg, {"sheet.png": b"x"})("{image}").strip() == "sheet.png|{image}"

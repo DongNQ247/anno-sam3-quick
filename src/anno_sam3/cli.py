@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         return _command(args, Project(Path.cwd()))
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, RuntimeError, NotImplementedError, judge.JudgeError) as e:
+    except (OSError, ValueError, RuntimeError, judge.JudgeError) as e:
         print(f"Lỗi: {e}", file=sys.stderr)
         return 1
 

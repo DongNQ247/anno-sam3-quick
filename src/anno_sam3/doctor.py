@@ -173,10 +173,10 @@ def _calibration(p, probes):
     try:
         prompts = config.load_prompts(p)
         run.plan(p, prompts)
-    except ValueError as e:
-        return "warn", str(e)
+    except ValueError as e:  # run and preview refuse the same file
+        return "fail", str(e)
     except (yaml.YAMLError, AttributeError, TypeError):
-        return "warn", "calibration.yaml không đọc được: chạy lại anno-sam3 calibrate"
+        return "fail", "calibration.yaml không đọc được: chạy lại anno-sam3 calibrate"
     return "ok", "khớp prompts.yaml"
 
 

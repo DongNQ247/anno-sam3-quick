@@ -108,3 +108,17 @@ def test_make_agent_without_command_is_explained(project, prompts):
     project.__dict__.pop("config", None)
     with pytest.raises(ValueError, match="codex"):
         judge.make(project, prompts)
+
+
+def test_signature_covers_prompt_template_and_sheet_layout(prompts, monkeypatch):
+    from anno_sam3 import agent_judge
+
+    def sig():
+        return AgentJudge(CFG, prompts, "r", lambda p, f: "").signature
+
+    base = sig()
+    assert sig() == base
+    for name, value in (("TEMPLATE", agent_judge.TEMPLATE + " more"), ("CELL", 300), ("COLUMNS", 3), ("PER_SHEET", 6)):
+        with monkeypatch.context() as m:
+            m.setattr(agent_judge, name, value)
+            assert sig() != base, name

@@ -18,8 +18,8 @@ from anno_sam3.geometry import Box
 BATCH = 8
 CROP_VERSION = 2
 JUDGE_FLOOR = 0.3  # only boxes SAM3 scores at least this are sent to the judge
-ENGINES = ("none", "jev", "gemini", "claude", "codex", "agy")
-AGENTS = ("claude", "codex", "agy")
+AGENTS = config.AGENT_ENGINES
+ENGINES = ("none", "jev", "gemini", *AGENTS)
 SIDE = 448
 RED = (230, 40, 40)
 INTRO = (
@@ -97,6 +97,13 @@ def ask_cached(
             answers[box_key] = answer
         write_cache(file, key, answers)
     return [answers[k] for k in keys]
+
+
+def identity(p: Project) -> str:
+    """Which filter a calibration was tuned for: the engine, and the model when the engine has one."""
+    section = config.judge_config(p)
+    engine = section["engine"]
+    return f"{engine}:{section[engine]['model']}" if engine in ("jev", "gemini") else engine
 
 
 def _key(cfg: dict) -> None:

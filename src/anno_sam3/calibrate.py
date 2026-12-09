@@ -13,7 +13,7 @@ from anno_sam3 import files
 from anno_sam3.config import Project, Prompts, load_prompts
 from anno_sam3.detect import fresh, load_image, raw
 from anno_sam3.geometry import MODES, Box, Det, iou, merge
-from anno_sam3.judge import JUDGE_FLOOR
+from anno_sam3.judge import JUDGE_FLOOR, identity
 
 THRESHOLDS = [i / 100 for i in range(10, 81, 5)]
 JUDGE_GAIN = 0.02
@@ -193,7 +193,8 @@ def calibrate(p: Project, sam, judge) -> dict[int, Choice]:
         if best.tp / best.objects < 0.5:
             print(f"  Cảnh báo: {c.name} recall < 0.5: SAM3 làm kém, cần gán tay")
 
-    data = {"fingerprint": fingerprint(prompts), "classes": {i: asdict(c) for i, c in choices.items()}}
+    data = {"fingerprint": fingerprint(prompts), "judge_id": identity(p)}
+    data["classes"] = {i: asdict(c) for i, c in choices.items()}
     data["weak"] = weak
     files.write(p.calibration_yaml, yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
     print("Số đo được chọn trên chính ảnh mẫu nên lạc quan hơn thực tế")

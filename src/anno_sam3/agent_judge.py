@@ -16,6 +16,16 @@ COLUMNS = 4
 CELL = 336
 
 
+TEMPLATE = (
+    "Labeling rules:\n<rules>\n{rules}\n</rules>\n\n"
+    "Read the image file sheet.png in the current directory. It has {count} numbered tiles. Each tile is a "
+    "close-up of a photo with ONE red rectangle marking a candidate. For each tile decide, using the rules "
+    "above, how likely the red rectangle encloses a real object of each of these classes: {classes}. "
+    "Judge each tile on its own. Reply with JSON only, mapping tile number to the percent chance (0-100) "
+    "for each class, like {example}."
+)
+
+
 class AgentJudgeError(JudgeError):
     """The agent never gave a usable answer."""
 
@@ -31,7 +41,8 @@ class AgentJudge:
         self._ask = ask
         self.rules = rules
         self.names = [c.name for i, c in prompts.classes.items() if c.sam3 and i not in prompts.ignore]
-        extra = hashlib.sha256(rules.encode()).hexdigest()
+        layout = json.dumps([TEMPLATE, PER_SHEET, COLUMNS, CELL])  # what the agent sees besides the rules
+        extra = hashlib.sha256((rules + "\0" + layout).encode()).hexdigest()
         self.signature = signature(cfg["engine"], "agent", prompts, extra)
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
@@ -42,14 +53,8 @@ class AgentJudge:
         classes = ", ".join(f"`{n}`" for n in self.names)
         first = {n: 85 if k == 0 else 5 for k, n in enumerate(self.names)}
         example = json.dumps({"1": first, "2": dict.fromkeys(self.names, 0)})
-        return (
-            f"Labeling rules:\n<rules>\n{self.rules}\n</rules>\n\n"
-            f"Read the image file sheet.png in the current directory. It has {count} numbered tiles. Each tile is a "
-            "close-up of a photo with ONE red rectangle marking a candidate. For each tile decide, using the rules "
-            f"above, how likely the red rectangle encloses a real object of each of these classes: {classes}. "
-            "Judge each tile on its own. Reply with JSON only, mapping tile number to the percent chance (0-100) "
-            f"for each class, like {example}."
-        )
+        text = TEMPLATE.replace("{count}", str(count)).replace("{classes}", classes).replace("{example}", example)
+        return text.replace("{rules}", self.rules)  # last, so braces inside the rules are left alone
 
     def _sheet(self, image: Image.Image, boxes: list[Box]) -> bytes:
         rows = (len(boxes) + COLUMNS - 1) // COLUMNS

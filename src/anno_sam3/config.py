@@ -126,12 +126,34 @@ def compile_config(p: Project) -> dict:
     return p.config.get("compile") or json.loads(template("config.json"))["compile"]
 
 
+REQUIRED_JUDGE_KEYS = {
+    "jev": ("model", "key_env", "timeout", "retries"),
+    "gemini": ("model", "key_env", "timeout", "retries"),
+    "agent": ("timeout", "retries", "commands"),
+}
+AGENT_ENGINES = ("claude", "codex", "agy")
+FIX = "thêm như file mẫu (templates/config.json) hoặc chạy lại anno-sam3 init"
+
+
 def judge_config(p: Project) -> dict:
-    """The `judge` section of config.json; an old `jev` section is explained, not guessed."""
+    """The `judge` section of config.json, checked for the parts the chosen engine needs.
+
+    An old `jev` section is explained, and so is a hand-written section with a missing part."""
     section = p.config.get("judge")
     if section is None:
         raise ValueError(
             "config.json dùng mục jev cũ: xoá mục jev và thêm mục judge như file mẫu "
             '(templates/config.json, "engine": "none" để tắt bộ lọc), hoặc chạy lại anno-sam3 init'
         )
+    if not isinstance(section, dict) or "engine" not in section:
+        raise ValueError(f"config.json thiếu judge.engine: {FIX}")
+    engine = section["engine"]
+    part = engine if engine in ("jev", "gemini") else "agent" if engine in AGENT_ENGINES else None
+    if part is None:
+        return section  # `none`, or an engine name that judge.make explains
+    if not isinstance(section.get(part), dict):
+        raise ValueError(f"config.json thiếu judge.{part} (judge.engine là '{engine}'): {FIX}")
+    for key in REQUIRED_JUDGE_KEYS[part]:
+        if key not in section[part]:
+            raise ValueError(f"config.json thiếu judge.{part}.{key}: {FIX}")
     return section

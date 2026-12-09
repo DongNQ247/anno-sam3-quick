@@ -14,7 +14,7 @@ uv run --project /đường/dẫn/anno-sam3 anno-sam3 init
 ```
 
 `init` hỏi lần lượt: agent cho `compile`, bộ lọc box, khoá API (nếu chọn Jev hoặc Gemini; nhập ẩn) và đường dẫn `sam3.pt`.
-Không cần tạo symlink: đường dẫn checkpoint nằm trong `.env`. Chạy lại `init` thì giá trị cũ làm mặc định (Enter để giữ), mọi thứ
+Không cần tạo symlink: đường dẫn checkpoint nằm trong `.env`. Chạy lại `init` thì giá trị cũ làm mặc định (Enter để giữ; khoá API nhập ẩn và không bao giờ được in ra); đường dẫn checkpoint phải trỏ tới file có thật, mọi thứ
 khác trong `config.json` (kể cả `compile.commands` đã sửa tay) và `.env` được giữ nguyên.
 
 Không muốn bị hỏi (script, CI): `anno-sam3 init --compile claude --judge none --checkpoint /đường/dẫn/sam3.pt --no-input`.
@@ -62,8 +62,8 @@ hãy chạy `doctor --online` rồi `preview 3` để xem trước khi tin. Lệ
 bao giờ coi là điểm 0.
 
 Công thức dùng chung: điểm cuối = 0,5·điểm SAM3 + 0,5·điểm bộ lọc của lớp; chỉ hỏi box có điểm SAM3 ≥ 0,3; `calibrate` chọn
-ngưỡng và chỉ bật bộ lọc cho một lớp khi F1 tăng ít nhất 0,02. Bật hoặc đổi bộ lọc sau khi đã hiệu chỉnh thì phải chạy lại
-`calibrate`.
+ngưỡng và chỉ bật bộ lọc cho một lớp khi F1 tăng ít nhất 0,02. Bật, tắt hoặc đổi bộ lọc (engine hoặc model) sau khi đã hiệu chỉnh thì `run` và `preview` từ chối
+và bảo chạy lại `calibrate`; `doctor` báo lỗi tương tự.
 
 ## `.env`
 
@@ -94,9 +94,13 @@ Không có `calibration.yaml`: `preview` và `run` dùng mọi cụm, cách cắ
 ### Dự án làm bằng bản cũ
 
 Bản trước dùng tên `jev`. Công cụ chưa phát hành nên không có đường chuyển đổi tự động; file cũ báo lỗi nêu cách sửa:
-trường `jev` của từng lớp trong `prompts.yaml` thành `describe`; khoá `jev` trong `calibration.yaml` thành `judge` (hoặc chạy lại
-`calibrate`); mục `jev` trong `config.json` thành mục `judge` (chạy lại `anno-sam3 init` sẽ thêm mục mới và bỏ mục cũ). Khoá
-`checkpoint` trong `sam3` của `config.json` không còn được đọc: dùng `SAM3_CHECKPOINT`.
+
+- `prompts.yaml`: đổi trường `jev` của từng lớp thành `describe` (hoặc `compile --force` để tạo lại).
+- `config.json`: mục `jev` thành mục `judge`; chạy lại `anno-sam3 init` sẽ thêm mục mới, bỏ mục cũ và giữ phần còn lại.
+  Khoá `checkpoint` trong `sam3` không còn được đọc: dùng `SAM3_CHECKPOINT`.
+- `calibration.yaml`: **không sửa tay được**, chỉ cần chạy lại `anno-sam3 calibrate` (đổi tên khoá không đủ: file còn ghi
+  bộ lọc đã dùng và dấu vân tay của `prompts.yaml`, nên `run` và `preview` từ chối file cũ). Việc này cũng áp dụng khi đổi
+  `judge.engine` hoặc model của bộ lọc sau khi đã hiệu chỉnh.
 
 ## Dữ liệu gửi ra ngoài
 

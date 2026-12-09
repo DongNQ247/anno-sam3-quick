@@ -133,26 +133,36 @@ def test_prompts_valid_invalid_and_old_format(sample_project):
     assert result.status == "fail" and "describe" in result.message
 
 
-def test_stale_calibration_is_a_warning(sample_project):
-    data = {"fingerprint": "stale", "classes": {}}
+def test_stale_calibration_is_a_failure_but_missing_one_is_a_warning(sample_project):
+    data = {"fingerprint": "stale", "judge_id": "none", "classes": {}}
     assert status(sample_project, "calibration") == "warn"  # none yet
     sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
     result = results(sample_project)["calibration"]
-    assert result.status == "warn" and "calibrate" in result.message
+    assert result.status == "fail" and "calibrate" in result.message
+
+
+def test_calibration_for_another_judge_is_a_failure(sample_project):
+    prompts = config.load_prompts(sample_project)
+    data = {"fingerprint": fingerprint(prompts), "judge_id": "none", "classes": {}}
+    sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
+    set_engines(sample_project, judge="agy")
+    result = results(sample_project)["calibration"]
+    assert result.status == "fail" and "calibrate" in result.message
 
 
 def test_current_calibration_is_ok(sample_project):
     prompts = config.load_prompts(sample_project)
-    sample_project.calibration_yaml.write_text(yaml.safe_dump({"fingerprint": fingerprint(prompts), "classes": {}}))
+    data = {"fingerprint": fingerprint(prompts), "judge_id": "none", "classes": {}}
+    sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
     assert status(sample_project, "calibration") == "ok"
 
 
-def test_old_format_calibration_is_a_warning(sample_project):
+def test_old_format_calibration_is_a_failure(sample_project):
     prompts = config.load_prompts(sample_project)
     old = {"phrases": ["good"], "mode": "2x2", "threshold": 0.5, "jev": True, "objects": 5, "tp": 5, "fp": 0}
-    data = {"fingerprint": fingerprint(prompts), "classes": {0: old}}
+    data = {"fingerprint": fingerprint(prompts), "judge_id": "none", "classes": {0: old}}
     sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
-    assert status(sample_project, "calibration") == "warn"
+    assert status(sample_project, "calibration") == "fail"
 
 
 def test_images_counted(project):
@@ -191,3 +201,13 @@ def test_online_pings_judge_and_agent_and_masks_the_key(project, monkeypatch):
 def test_online_without_judge_skips_the_judge_ping(project):
     result = results(project, online=True, ping_agent=lambda e: None)
     assert "ping-judge" not in result and result["ping-agent"].status == "ok"
+
+
+def test_incomplete_judge_section_is_reported_by_the_config_check(project):
+    set_engine(project, "gemini")
+    data = json.loads(project.config_path.read_text())
+    del data["judge"]["gemini"]
+    project.config_path.write_text(json.dumps(data))
+    project.__dict__.pop("config", None)
+    result = results(project)["config"]
+    assert result.status == "fail" and "judge.gemini" in result.message and "init" in result.message

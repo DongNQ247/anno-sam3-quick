@@ -1,9 +1,11 @@
+import json
+
 import pytest
 import yaml
-from conftest import PROMPTS_YAML, WRONG, FakeJev, FakeSam, seeing, square_image
+from conftest import PROMPTS_YAML, WRONG, FakeJev, FakeSam, seeing, set_engine, square_image
 from PIL import Image
 
-from anno_sam3 import cli
+from anno_sam3 import cli, judge
 from anno_sam3.calibrate import fingerprint
 from anno_sam3.config import load_prompts, parse_prompts
 from anno_sam3.jev import JevError
@@ -33,7 +35,7 @@ def dataset(project):
 
 def calibrated(p, **choice):
     base = {"phrases": ["good"], "mode": "2x2", "threshold": 0.5, "judge": False, "objects": 10, "tp": 9, "fp": 1}
-    data = {"fingerprint": fingerprint(PROMPTS), "classes": {0: base | choice}}
+    data = {"fingerprint": fingerprint(PROMPTS), "judge_id": "none", "classes": {0: base | choice}}
     p.calibration_yaml.write_text(yaml.safe_dump(data))
     return p
 
@@ -156,10 +158,41 @@ def test_cli_run_and_preview(dataset, monkeypatch, capsys):
 
 
 def test_never_found_class_runs_on_defaults_and_stays_weak(dataset, capsys):
-    data = {"fingerprint": fingerprint(PROMPTS), "classes": {}, "weak": [0]}
+    data = {"fingerprint": fingerprint(PROMPTS), "judge_id": "none", "classes": {}, "weak": [0]}
     dataset.calibration_yaml.write_text(yaml.safe_dump(data))
     c = plan(dataset, PROMPTS)[0]
     assert (c.mode, c.threshold, c.judge) == ("2x2", 0.5, False)
     run(dataset, FakeSam(finds_square), None, PROMPTS)
     assert label_of(dataset, "a.png").read_text() == LINE
     assert "pothole" in capsys.readouterr().out.split("Lớp yếu")[1]
+
+
+def test_changed_judge_engine_after_calibrate_is_refused(dataset):
+    calibrated(dataset)
+    set_engine(dataset, "gemini")
+    with pytest.raises(ValueError, match="calibrate"):
+        plan(dataset, PROMPTS)
+    with pytest.raises(ValueError, match="calibrate"):
+        run(dataset, FakeSam(finds_square), FakeJev(), PROMPTS)
+    with pytest.raises(ValueError, match="calibrate"):
+        preview(dataset, FakeSam(finds_square), FakeJev(), PROMPTS, 1)
+
+
+def test_changed_judge_model_after_calibrate_is_refused(dataset):
+    set_engine(dataset, "gemini")
+    data = {"fingerprint": fingerprint(PROMPTS), "judge_id": judge.identity(dataset), "classes": {}}
+    dataset.calibration_yaml.write_text(yaml.safe_dump(data))
+    plan(dataset, PROMPTS)  # same engine and model: accepted
+    cfg = json.loads(dataset.config_path.read_text())
+    cfg["judge"]["gemini"]["model"] = "gemini-decision-2"
+    dataset.config_path.write_text(json.dumps(cfg))
+    dataset.__dict__.pop("config", None)
+    with pytest.raises(ValueError, match="calibrate"):
+        plan(dataset, PROMPTS)
+
+
+def test_calibration_without_judge_id_is_refused(dataset):
+    data = {"fingerprint": fingerprint(PROMPTS), "classes": {}}
+    dataset.calibration_yaml.write_text(yaml.safe_dump(data))
+    with pytest.raises(ValueError, match="calibrate"):
+        plan(dataset, PROMPTS)

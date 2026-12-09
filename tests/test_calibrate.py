@@ -102,3 +102,8 @@ def test_class_never_found_is_left_out_but_reported_weak(sample_project, capsys)
     out = capsys.readouterr().out
     assert "pothole: vật mẫu 2, tp 0" in out and "recall < 0.5" in out
     assert jev.asked == []  # nothing Jev could rescue, so nothing is sent
+
+
+def test_calibration_records_which_judge_it_was_tuned_for(sample_project):
+    calibrate(sample_project, FakeSam(seeing), None)
+    assert yaml.safe_load(sample_project.calibration_yaml.read_text())["judge_id"] == "none"

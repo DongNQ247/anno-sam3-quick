@@ -12,7 +12,7 @@ from anno_sam3.calibrate import Choice, fingerprint
 from anno_sam3.config import Project, Prompts
 from anno_sam3.detect import load_image, raw
 from anno_sam3.geometry import MODES, Det, cross_class, merge
-from anno_sam3.judge import JUDGE_FLOOR
+from anno_sam3.judge import JUDGE_FLOOR, identity
 
 
 def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
@@ -22,6 +22,11 @@ def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
         data = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("fingerprint") != fingerprint(prompts):
             raise ValueError("calibration.yaml không khớp prompts.yaml: chạy lại anno-sam3 calibrate")
+        if data.get("judge_id") != identity(p):
+            raise ValueError(
+                f"calibration.yaml được hiệu chỉnh cho bộ lọc '{data.get('judge_id')}', nay là '{identity(p)}': "
+                "chạy lại anno-sam3 calibrate"
+            )
         saved = data.get("classes") or {}
     out = {}
     for i, c in prompts.classes.items():

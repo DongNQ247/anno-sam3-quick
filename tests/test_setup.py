@@ -85,11 +85,11 @@ def test_existing_key_is_not_asked_again(tmp_path):
     assert env.read(tmp_path)["GEMINI_API_KEY"] == "old"
 
 
-def test_key_in_real_environment_is_not_asked_either(tmp_path, monkeypatch):
+def test_key_in_real_environment_is_kept_on_enter(tmp_path, monkeypatch):
     monkeypatch.setenv("TYPESAFE_API_KEY", "real")
     answers = iter(["claude", "jev", ""])
-    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: next(answers), secret=boom, say=quiet)
-    assert "TYPESAFE_API_KEY" not in env.read(tmp_path)
+    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: next(answers), secret=lambda q: "", say=quiet)
+    assert "TYPESAFE_API_KEY" not in env.read(tmp_path)  # Enter keeps what the environment already has
 
 
 def test_empty_key_is_skipped_with_a_reminder(tmp_path):
@@ -115,18 +115,74 @@ def test_missing_checkpoint_is_asked_again_until_it_exists(tmp_path):
     assert env.read(tmp_path)["SAM3_CHECKPOINT"] == str(ckpt)
 
 
-def test_checkpoint_not_asked_when_default_file_exists(tmp_path):
+def test_checkpoint_enter_keeps_the_default_file(tmp_path):
     (tmp_path / "models").mkdir()
     (tmp_path / "models/sam3.pt").write_bytes(b"x")
-    answers = iter(["claude", "none"])
-    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: next(answers), secret=boom, say=quiet)
-    assert "SAM3_CHECKPOINT" not in env.read(tmp_path)
+    answers = iter(["claude", "none", ""])
+    asked = []
+    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: (asked.append(q), next(answers))[1],
+                   secret=boom, say=quiet)
+    assert "SAM3_CHECKPOINT" not in env.read(tmp_path) and "models/sam3.pt" in asked[-1]
 
 
-def test_no_input_missing_checkpoint_is_noted_not_asked(tmp_path):
+def test_no_input_without_checkpoint_flag_is_noted_not_asked(tmp_path):
     said = []
-    setup.run_init(tmp_path, None, None, str(tmp_path / "nope.pt"), False, ask=boom, secret=boom, say=said.append)
-    assert env.read(tmp_path)["SAM3_CHECKPOINT"] == str(tmp_path / "nope.pt") and any("doctor" in str(m) for m in said)
+    setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=said.append)
+    assert "SAM3_CHECKPOINT" not in env.read(tmp_path) and any("doctor" in str(m) for m in said)
+
+
+def test_checkpoint_flag_must_exist(tmp_path):
+    with pytest.raises(ValueError, match="nope.pt"):
+        setup.run_init(tmp_path, None, None, str(tmp_path / "nope.pt"), False, ask=boom, secret=boom, say=quiet)
+    assert not (tmp_path / "config.json").exists()  # nothing was written
+
+
+def test_existing_checkpoint_is_asked_with_the_old_value_as_default(tmp_path):
+    old = tmp_path / "old.pt"
+    new = tmp_path / "new.pt"
+    old.write_bytes(b"x")
+    new.write_bytes(b"x")
+    env.save(tmp_path, {"SAM3_CHECKPOINT": str(old)})
+    asked = []
+    answers = iter(["claude", "none", str(new)])
+    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: (asked.append(q), next(answers))[1],
+                   secret=boom, say=quiet)
+    assert str(old) in asked[-1] and env.read(tmp_path)["SAM3_CHECKPOINT"] == str(new)
+
+
+def test_existing_key_is_asked_hidden_enter_keeps_and_new_value_replaces(tmp_path):
+    env.save(tmp_path, {"GEMINI_API_KEY": "OLDKEY99"})
+    prompts, said = [], []
+
+    def secret(question):
+        prompts.append(question)
+        return ""
+
+    answers = iter(["claude", "gemini", ""])
+    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: next(answers), secret=secret, say=said.append)
+    assert env.read(tmp_path)["GEMINI_API_KEY"] == "OLDKEY99"
+    assert "OLDKEY99" not in " ".join(prompts + list(map(str, said)))
+    answers = iter(["claude", "gemini", ""])
+    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: next(answers), secret=lambda q: "NEWKEY11",
+                   say=said.append)
+    assert env.read(tmp_path)["GEMINI_API_KEY"] == "NEWKEY11" and "NEWKEY11" not in " ".join(map(str, said))
+
+
+def test_interactive_bad_checkpoint_flag_is_asked_again(tmp_path):
+    good = tmp_path / "g.pt"
+    good.write_bytes(b"x")
+    answers = iter(["claude", "none", str(good)])
+    setup.run_init(tmp_path, None, None, str(tmp_path / "nope.pt"), True, ask=lambda q: next(answers),
+                   secret=boom, say=quiet)
+    assert env.read(tmp_path)["SAM3_CHECKPOINT"] == str(good)
+
+
+def test_rerun_fills_missing_parts_of_a_hand_written_judge_section(tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"compile": {"engine": "claude"}, "judge": {"engine": "gemini"},
+                                                       "sam3": {}}))
+    setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    cfg = config_of(tmp_path)
+    assert cfg["judge"]["gemini"]["model"] and cfg["judge"]["agent"]["commands"] and cfg["compile"]["commands"]
 
 
 def test_gitignore_keeps_existing_lines_without_duplicates(tmp_path):

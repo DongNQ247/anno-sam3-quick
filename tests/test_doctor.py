@@ -90,7 +90,7 @@ def test_exit_code_and_offline_by_default(project, monkeypatch, capsys):
     monkeypatch.setattr(doctor, "default_probes", lambda p: probes(ping=calls.append))
     assert cli.main(["doctor"]) == 1  # no checkpoint
     out = capsys.readouterr().out
-    assert not calls and "[lỗi] checkpoint" in out and "[cảnh báo] prompts" in out and "[ok] gpu" in out
+    assert not calls and "[fail] checkpoint" in out and "[warn] prompts" in out and "[ok] gpu" in out
 
 
 def test_exit_code_zero_without_failures(project, monkeypatch, tmp_path):

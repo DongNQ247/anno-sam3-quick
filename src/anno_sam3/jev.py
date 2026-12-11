@@ -67,4 +67,4 @@ class Jev:
                 {n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in self.names} for key in questions
             ]
         except (TypeSafeError, KeyError, TypeError) as e:
-            raise JevError(f"Jev lỗi: {e}") from e
+            raise JevError(f"Jev failed: {e}") from e

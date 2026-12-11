@@ -76,40 +76,40 @@ def _text(value) -> bool:
 
 def parse_prompts(data: dict, classes: dict[int, str]) -> Prompts:
     if not isinstance(data, dict) or not isinstance(data.get("classes"), dict):
-        raise ValueError("prompts.yaml cần có mục classes")
+        raise ValueError("prompts.yaml needs a classes section")
     entries = data["classes"]
     if set(entries) != set(classes):
-        raise ValueError(f"classes phải có đúng các class_id của data.yaml: {sorted(classes)}")
+        raise ValueError(f"classes must hold exactly the class ids of data.yaml: {sorted(classes)}")
     parsed = {}
     for i, name in classes.items():
         entry = entries[i]
         if not isinstance(entry, dict) or entry.get("name") != name:
-            raise ValueError(f"lớp {i}: name phải là {name!r}")
+            raise ValueError(f"class {i}: name must be {name!r}")
         if name == "other":
-            raise ValueError("không lớp nào được tên là other")
+            raise ValueError("no class may be named other")
         if "jev" in entry and "describe" not in entry:
-            raise ValueError(f"lớp {name}: trường jev đã đổi tên describe (sửa prompts.yaml hoặc compile --force)")
+            raise ValueError(f"class {name}: jev is now describe (edit prompts.yaml or run compile --force)")
         phrases, describe = entry.get("sam3"), entry.get("describe") or ""
         if not isinstance(phrases, list) or len(phrases) > 4 or not all(map(_text, phrases)):
-            raise ValueError(f"lớp {name}: sam3 phải là 0–4 chuỗi không rỗng")
+            raise ValueError(f"class {name}: sam3 must be 0-4 non-empty strings")
         if not isinstance(describe, str):
-            raise ValueError(f"lớp {name}: describe phải là chuỗi")
+            raise ValueError(f"class {name}: describe must be a string")
         parsed[i] = ClassPrompt(name, list(dict.fromkeys(phrases)), describe)
     ignore = data.get("ignore_classes") or []
     if not isinstance(ignore, list) or not all(i in classes for i in ignore):
-        raise ValueError("ignore_classes phải là danh sách class_id có trong data.yaml")
+        raise ValueError("ignore_classes must be a list of class ids from data.yaml")
     if not _text(data.get("other")):
-        raise ValueError("other phải là chuỗi không rỗng")
+        raise ValueError("other must be a non-empty string")
     return Prompts(parsed, list(ignore), data["other"])
 
 
 def load_prompts(p: Project) -> Prompts:
     if not p.prompts_yaml.exists():
-        raise ValueError("Chưa có prompts.yaml; chạy anno-sam3 compile")
+        raise ValueError("no prompts.yaml: run anno-sam3 compile")
     try:
         data = yaml.safe_load(p.prompts_yaml.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
-        raise ValueError(f"prompts.yaml không đọc được: {e}") from e
+        raise ValueError(f"cannot read prompts.yaml: {e}") from e
     return parse_prompts(data, p.classes)
 
 
@@ -132,7 +132,7 @@ REQUIRED_JUDGE_KEYS = {
     "agent": ("timeout", "retries", "commands"),
 }
 AGENT_ENGINES = ("claude", "codex", "agy")
-FIX = "thêm như file mẫu (templates/config.json) hoặc chạy lại anno-sam3 init"
+FIX = "add it as in the template (templates/config.json) or run anno-sam3 init again"
 
 
 def judge_config(p: Project) -> dict:
@@ -142,18 +142,18 @@ def judge_config(p: Project) -> dict:
     section = p.config.get("judge")
     if section is None:
         raise ValueError(
-            "config.json dùng mục jev cũ: xoá mục jev và thêm mục judge như file mẫu "
-            '(templates/config.json, "engine": "none" để tắt bộ lọc), hoặc chạy lại anno-sam3 init'
+            "config.json has the old jev section: remove it and add a judge section as in the template "
+            '(templates/config.json, "engine": "none" turns the judge off), or run anno-sam3 init again'
         )
     if not isinstance(section, dict) or "engine" not in section:
-        raise ValueError(f"config.json thiếu judge.engine: {FIX}")
+        raise ValueError(f"config.json is missing judge.engine: {FIX}")
     engine = section["engine"]
     part = engine if engine in ("jev", "gemini") else "agent" if engine in AGENT_ENGINES else None
     if part is None:
         return section  # `none`, or an engine name that judge.make explains
     if not isinstance(section.get(part), dict):
-        raise ValueError(f"config.json thiếu judge.{part} (judge.engine là '{engine}'): {FIX}")
+        raise ValueError(f"config.json is missing judge.{part} (judge.engine is '{engine}'): {FIX}")
     for key in REQUIRED_JUDGE_KEYS[part]:
         if key not in section[part]:
-            raise ValueError(f"config.json thiếu judge.{part}.{key}: {FIX}")
+            raise ValueError(f"config.json is missing judge.{part}.{key}: {FIX}")
     return section

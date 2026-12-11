@@ -34,11 +34,11 @@ def test_report_has_warnings_both_results_and_estimate(sample_project, capsys):
     square_image(sample_project.images / "d.png")
     calibrate(sample_project, FakeSam(noisy), FakeJev())
     out = capsys.readouterr().out
-    assert "không bộ lọc" in out and "có bộ lọc" in out
-    assert "dưới 10 vật mẫu" in out and "unsure: không có cụm" in out
-    assert "lạc quan hơn thực tế" in out and "Ước tính" in out
+    assert "without judge" in out and "with judge" in out
+    assert "fewer than 10 sample objects" in out and "unsure: no phrases" in out
+    assert "optimistic" in out and "Estimate" in out
     calibrate(sample_project, FakeSam(noisy), None)
-    assert "Ước tính" not in capsys.readouterr().out  # everything cached, nothing measured
+    assert "Estimate" not in capsys.readouterr().out  # everything cached, nothing measured
 
 
 def test_weak_and_sampleless_classes_are_reported(sample_project, capsys):
@@ -47,7 +47,7 @@ def test_weak_and_sampleless_classes_are_reported(sample_project, capsys):
     for f in sample_project.samples_labels.iterdir():
         f.write_text("")
     assert calibrate(sample_project, FakeSam(), None) == {}
-    assert "pothole: không có vật mẫu" in capsys.readouterr().out
+    assert "pothole: no sample objects" in capsys.readouterr().out
 
 
 def test_labels_polygon_blank_unknown(tmp_path):
@@ -100,7 +100,7 @@ def test_class_never_found_is_left_out_but_reported_weak(sample_project, capsys)
     saved = yaml.safe_load(sample_project.calibration_yaml.read_text())
     assert saved["classes"] == {} and saved["weak"] == [0]
     out = capsys.readouterr().out
-    assert "pothole: vật mẫu 2, tp 0" in out and "recall < 0.5" in out
+    assert "pothole: 2 sample objects, tp 0" in out and "recall < 0.5" in out
     assert jev.asked == []  # nothing Jev could rescue, so nothing is sent
 
 

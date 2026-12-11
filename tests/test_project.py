@@ -34,6 +34,6 @@ def test_write_new_keeps_existing(tmp_path):
 def test_cli_init_prints_created_and_kept(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["init"]) == 0
-    assert "tạo config.json" in capsys.readouterr().out
+    assert "created config.json" in capsys.readouterr().out
     assert cli.main(["init"]) == 0
-    assert "giữ config.json" in capsys.readouterr().out
+    assert "kept config.json" in capsys.readouterr().out

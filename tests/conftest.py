@@ -12,7 +12,7 @@ from anno_sam3 import config
 def project(tmp_path):
     config.init(tmp_path)
     (tmp_path / "datasets/data.yaml").write_text("names: {0: pothole, 3: unsure}\n")
-    (tmp_path / "label.md").write_text("Gán ổ gà.\n")
+    (tmp_path / "label.md").write_text("Label potholes.\n")
     return config.Project(tmp_path)
 
 

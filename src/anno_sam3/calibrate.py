@@ -45,9 +45,9 @@ def read_labels(path: Path, size: tuple[int, int], classes: dict[int, str]) -> l
         try:
             cls, values = int(parts[0]), [float(v) for v in parts[1:]]
         except ValueError as e:
-            raise ValueError(f"{path.name}: dòng không đọc được: {line}") from e
+            raise ValueError(f"{path.name}: unreadable line: {line}") from e
         if cls not in classes:
-            raise ValueError(f"{path.name}: class {cls} không có trong data.yaml")
+            raise ValueError(f"{path.name}: class {cls} is not in data.yaml")
         if len(values) == 4:
             cx, cy, bw, bh = values
             x0, x1, y0, y1 = cx - bw / 2, cx + bw / 2, cy - bh / 2, cy + bh / 2
@@ -55,7 +55,7 @@ def read_labels(path: Path, size: tuple[int, int], classes: dict[int, str]) -> l
             x0, x1 = min(values[0::2]), max(values[0::2])
             y0, y1 = min(values[1::2]), max(values[1::2])
         else:
-            raise ValueError(f"{path.name}: dòng không đọc được: {line}")
+            raise ValueError(f"{path.name}: unreadable line: {line}")
         out.append((cls, (x0 * w, y0 * h, x1 * w, y1 * h)))
     return out
 
@@ -121,8 +121,8 @@ def _with_judge(
 def _line(c: Choice) -> str:
     precision = c.tp / (c.tp + c.fp) if c.tp + c.fp else 0.0
     return (
-        f"vật mẫu {c.objects}, tp {c.tp}, fp {c.fp}, recall {c.tp / c.objects:.2f}, precision {precision:.2f}, "
-        f"cụm {c.phrases}, mode {c.mode}, ngưỡng {c.threshold:.2f}"
+        f"sample objects {c.objects}, tp {c.tp}, fp {c.fp}, recall {c.tp / c.objects:.2f}, precision {precision:.2f}, "
+        f"phrases {c.phrases}, mode {c.mode}, threshold {c.threshold:.2f}"
     )
 
 
@@ -130,10 +130,10 @@ def calibrate(p: Project, sam, judge) -> dict[int, Choice]:
     found = files.images(p.samples_images) if p.samples_images.is_dir() else []
     labeled = [f for f in found if files.label(p.samples_labels, f.name).exists()]
     if not labeled:
-        raise ValueError("Không có ảnh mẫu đã gán nhãn trong samples/images và samples/labels")
+        raise ValueError("no labeled sample images in samples/images and samples/labels")
     for f in found:
         if f not in labeled:
-            print(f"Bỏ qua ảnh mẫu thiếu file nhãn: {f.name}")
+            print(f"Skipping a sample image without a label file: {f.name}")
     prompts = load_prompts(p)
     targets = {i: c for i, c in prompts.classes.items() if c.sam3 and i not in prompts.ignore}
     phrases = {phrase for c in targets.values() for phrase in c.sam3}
@@ -158,51 +158,51 @@ def calibrate(p: Project, sam, judge) -> dict[int, Choice]:
     ignore = {name: [box for cls, box in rows if cls in prompts.ignore] for name, rows in labels.items()}
     choices: dict[int, Choice] = {}
     weak: list[int] = []  # never found by any setting: run uses the defaults and keeps warning
-    print("\nKết quả hiệu chỉnh")
+    print("\nCalibration result")
     for i, c in prompts.classes.items():
         if i in prompts.ignore and not c.sam3:
-            print(f"{c.name}: không có cụm, lớp bỏ qua, không được gán")
+            print(f"{c.name}: no phrases, class skipped, not labeled")
             continue
         if not c.sam3:
-            print(f"{c.name}: không có cụm cho SAM3, không được gán, cần gán tay")
+            print(f"{c.name}: no SAM3 phrases, not labeled, label it by hand")
             continue
         if i in prompts.ignore:
-            print(f"{c.name}: thuộc ignore_classes, không được gán")
+            print(f"{c.name}: in ignore_classes, not labeled")
             continue
         truth = {name: [box for cls, box in rows if cls == i] for name, rows in labels.items()}
         if not any(truth.values()):
-            print(f"{c.name}: không có vật mẫu, dùng mặc định (mọi cụm, 2x2, ngưỡng 0.5, không bộ lọc)")
+            print(f"{c.name}: no sample objects, using defaults (every phrase, 2x2, threshold 0.5, no judge)")
             continue
         best = _search(boxes, truth, ignore, c.sam3)
         if not best.tp:
             weak.append(i)
-            print(f"{c.name}: vật mẫu {best.objects}, tp 0: không cấu hình nào tìm được vật, dùng mặc định")
+            print(f"{c.name}: {best.objects} sample objects, tp 0: no setting found any, using defaults")
         elif judge is None:
             print(f"{c.name}: {_line(best)}")
         else:
             other = _with_judge(p, judge, paths, boxes, truth, ignore, c.name, best)
-            print(f"{c.name} không bộ lọc: {_line(best)}")
-            print(f"{c.name} có bộ lọc: {_line(other)}")
+            print(f"{c.name} without judge: {_line(best)}")
+            print(f"{c.name} with judge: {_line(other)}")
             if f1(other) - f1(best) >= JUDGE_GAIN - 1e-9:
                 best = other
-            print(f"{c.name}: {'dùng' if best.judge else 'không dùng'} bộ lọc")
+            print(f"{c.name}: judge {'used' if best.judge else 'not used'}")
         if best.tp:
             choices[i] = best
         if best.objects < 10:
-            print(f"  Cảnh báo: {c.name} có dưới 10 vật mẫu, số đo không đáng tin")
+            print(f"  Warning: {c.name} has fewer than 10 sample objects, the numbers are unreliable")
         if best.tp / best.objects < 0.5:
-            print(f"  Cảnh báo: {c.name} recall < 0.5: SAM3 làm kém, cần gán tay")
+            print(f"  Warning: {c.name} recall < 0.5: SAM3 does poorly, label it by hand")
 
     data = {"fingerprint": fingerprint(prompts), "judge_id": identity(p)}
     data["classes"] = {i: asdict(c) for i, c in choices.items()}
     data["weak"] = weak
     files.write(p.calibration_yaml, yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
-    print("Số đo được chọn trên chính ảnh mẫu nên lạc quan hơn thực tế")
+    print("These numbers were picked on the sample images themselves, so they are optimistic")
     total = len(files.images(p.images)) if p.images.is_dir() else 0
     if measured and total:
         minutes = seconds / measured * total / 60
-        note = "đo khi chạy mọi cách cắt, chưa tính bộ lọc"
-        print(f"Ước tính cả bộ {total} ảnh: tối đa khoảng {minutes:.0f} phút SAM3 ({note})")
+        note = "timed while trying every tiling, judge not included"
+        print(f"Estimate for all {total} images: at most about {minutes:.0f} min of SAM3 ({note})")
     if judge is not None:
-        print(f"Token bộ lọc: {judge.tokens}")
+        print(f"Judge tokens: {judge.tokens}")
     return choices

@@ -27,7 +27,7 @@ class GeminiHttpError(Exception):
     """The server answered with an error status (None: the connection itself failed)."""
 
     def __init__(self, status: int | None):
-        super().__init__(f"HTTP {status}" if status else "mất kết nối")
+        super().__init__(f"HTTP {status}" if status else "connection lost")
         self.status = status
 
 
@@ -76,7 +76,7 @@ class Gemini:
                 return self._post(body)
             except GeminiHttpError as e:
                 if not _retryable(e.status) or attempt == retries:
-                    raise GeminiError(f"Gemini lỗi: {e}") from None
+                    raise GeminiError(f"Gemini failed: {e}") from None
                 self._sleep(WAIT * (attempt + 1))
         raise AssertionError("unreachable")
 
@@ -101,4 +101,4 @@ class Gemini:
                 {n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in self.names} for key in questions
             ]
         except (KeyError, TypeError, ValueError, AttributeError) as e:
-            raise GeminiError(f"Gemini trả lời không đúng dạng: {type(e).__name__}") from None
+            raise GeminiError(f"Gemini reply has the wrong shape: {type(e).__name__}") from None

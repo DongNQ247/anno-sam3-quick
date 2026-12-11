@@ -21,11 +21,11 @@ def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
     if p.calibration_yaml.exists():
         data = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("fingerprint") != fingerprint(prompts):
-            raise ValueError("calibration.yaml không khớp prompts.yaml: chạy lại anno-sam3 calibrate")
+            raise ValueError("calibration.yaml does not match prompts.yaml: run anno-sam3 calibrate again")
         if data.get("judge_id") != identity(p):
             raise ValueError(
-                f"calibration.yaml được hiệu chỉnh cho bộ lọc '{data.get('judge_id')}', nay là '{identity(p)}': "
-                "chạy lại anno-sam3 calibrate"
+                f"calibration.yaml was made for judge '{data.get('judge_id')}', the judge is now '{identity(p)}': "
+                "run anno-sam3 calibrate again"
             )
         saved = data.get("classes") or {}
     out = {}
@@ -35,21 +35,21 @@ def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
         try:
             out[i] = Choice(**saved[i]) if i in saved else Choice(list(c.sam3), "2x2", 0.5, False, 0, 0, 0)
         except TypeError as e:
-            raise ValueError("calibration.yaml sai định dạng: chạy lại anno-sam3 calibrate") from e
+            raise ValueError("calibration.yaml has the wrong format: run anno-sam3 calibrate again") from e
         if out[i].mode not in MODES:
-            raise ValueError("calibration.yaml sai định dạng: chạy lại anno-sam3 calibrate")
+            raise ValueError("calibration.yaml has the wrong format: run anno-sam3 calibrate again")
     return out
 
 
 def _checked_plan(p: Project, judge, prompts: Prompts) -> dict[int, Choice]:
     choices = plan(p, prompts)
     if not choices:
-        raise ValueError("Không lớp nào có cụm cho SAM3: sửa sam3 trong prompts.yaml")
+        raise ValueError("no class has SAM3 phrases: fix sam3 in prompts.yaml")
     needs = [prompts.classes[i].name for i, c in choices.items() if c.judge]
     if needs and judge is None:
         raise ValueError(
-            f"Hiệu chỉnh dùng bộ lọc cho {', '.join(needs)} nhưng judge.engine là none: đặt judge.engine trong "
-            "config.json hoặc chạy lại anno-sam3 calibrate"
+            f"calibration uses the judge for {', '.join(needs)} but judge.engine is none: set judge.engine in "
+            "config.json or run anno-sam3 calibrate again"
         )
     return choices
 
@@ -87,22 +87,22 @@ def _notices(p: Project, judge, prompts: Prompts, choices: dict[int, Choice]) ->
     names = {i: c.name for i, c in prompts.classes.items()}
     skipped = [name for i, name in names.items() if i not in choices]
     if skipped:
-        print(f"Không được gán: {', '.join(skipped)}")
+        print(f"Not labeled: {', '.join(skipped)}")
     uncalibrated = [names[i] for i, c in choices.items() if not c.objects]
     if not p.calibration_yaml.exists():
-        print("Cảnh báo: chưa hiệu chỉnh (không có calibration.yaml), dùng mọi cụm, 2x2, ngưỡng 0.5")
+        print("Warning: not calibrated (no calibration.yaml); using every phrase, 2x2, threshold 0.5")
     elif uncalibrated:
-        print(f"Cảnh báo: chưa hiệu chỉnh, dùng mặc định: {', '.join(uncalibrated)}")
+        print(f"Warning: not calibrated, using defaults: {', '.join(uncalibrated)}")
     without = [names[i] for i, c in choices.items() if not c.judge]
     if judge is not None and without:
-        print(f"Bộ lọc đang bật nhưng không dùng cho: {', '.join(without)} (chỉ dùng khi calibrate thấy có lợi; "
-              "nếu bật bộ lọc sau khi hiệu chỉnh, chạy lại anno-sam3 calibrate)")
+        print(f"The judge is on but not used for: {', '.join(without)} (used only where calibrate found it helps; "
+              "if you turned the judge on after calibrating, run anno-sam3 calibrate again)")
     never_found = []
     if p.calibration_yaml.exists():
         never_found = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8")).get("weak") or []
     weak = [names[i] for i, c in choices.items() if i in never_found or (c.objects and c.tp / c.objects < 0.5)]
     if weak:
-        print(f"Lớp yếu (recall < 0.5 khi hiệu chỉnh, cần gán tay): {', '.join(weak)}")
+        print(f"Weak classes (recall < 0.5 in calibration, label them by hand): {', '.join(weak)}")
 
 
 def run(p: Project, sam, judge, prompts: Prompts) -> int:
@@ -130,14 +130,14 @@ def run(p: Project, sam, judge, prompts: Prompts) -> int:
         except Exception as e:  # one bad image must not stop the rest
             failed += 1
             files.write(error, f"{type(e).__name__}: {e}\n")
-            print(f"{n}/{len(pending)} {path.name}: lỗi: {e}", flush=True)
-    print(f"\nẢnh đã gán: {done}")
+            print(f"{n}/{len(pending)} {path.name}: error: {e}", flush=True)
+    print(f"\nLabeled images: {done}")
     for i in choices:
         print(f"  {prompts.classes[i].name}: {count[i]} box")
-    print(f"Ảnh lỗi: {failed}" + (f" (xem {p.errors})" if failed else ""))
+    print(f"Failed images: {failed}" + (f" (see {p.errors})" if failed else ""))
     if judge is not None:
-        print(f"Token bộ lọc: {judge.tokens}")
-    print(f"Thời gian: {time.monotonic() - start:.1f} giây")
+        print(f"Judge tokens: {judge.tokens}")
+    print(f"Time: {time.monotonic() - start:.1f} s")
     _notices(p, judge, prompts, choices)
     return 1 if failed else 0
 
@@ -164,9 +164,9 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int) -> int:
             print(f"{path.name}: {len(found)} box")
         except Exception as e:  # one bad image must not stop the rest
             failed += 1
-            print(f"{path.name}: lỗi: {e}")
-    print(f"Ảnh xem trước: {p.preview}")
+            print(f"{path.name}: error: {e}")
+    print(f"Preview images: {p.preview}")
     if judge is not None:
-        print(f"Token bộ lọc: {judge.tokens}")
+        print(f"Judge tokens: {judge.tokens}")
     _notices(p, judge, prompts, choices)
     return 1 if failed else 0

@@ -77,7 +77,7 @@ class AgentJudge:
                 for name in self.names:
                     value = tile[name]
                     if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 100:
-                        raise _BadReply(f"điểm {name} của tile {j + 1} ngoài 0-100")
+                        raise _BadReply(f"score {name} of tile {j + 1} is outside 0-100")
                     row[name] = value / 100
                 out.append(row)
             return out
@@ -95,7 +95,7 @@ class AgentJudge:
             except _BadReply as e:
                 if attempt == retries:
                     raise AgentJudgeError(
-                        f"{self.cfg['engine']} trả lời không dùng được sau {retries + 1} lần ({e}): "
+                        f"{self.cfg['engine']} gave no usable reply after {retries + 1} tries ({e}): "
                         f"{reply.strip()[:200]}"
                     ) from None
         raise AssertionError("unreachable")

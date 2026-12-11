@@ -1,8 +1,8 @@
-# Quy tắc gán nhãn
+# Labeling rules
 
-Mô tả từng lớp trong `datasets/data.yaml`: vật nào được gán, vật nào không, và những thứ dễ nhầm.
+Describe each class in `datasets/data.yaml`: what gets labeled, what does not, and what is easy to confuse with it.
 
-## <tên lớp>
+## <class name>
 
-- Gán khi:
-- Không gán khi:
+- Label when:
+- Do not label when:

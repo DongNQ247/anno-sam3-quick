@@ -11,20 +11,20 @@ from anno_sam3.config import Project, Prompts, load_prompts
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anno-sam3")
     commands = parser.add_subparsers(dest="command", required=True)
-    init = commands.add_parser("init", help="tạo thư mục và file mẫu, hỏi engine, khoá API và checkpoint")
-    init.add_argument("--compile", help="agent cho compile: claude, codex, agy")
-    init.add_argument("--judge", help="bộ lọc box: none, jev, gemini, claude, codex, agy")
-    init.add_argument("--checkpoint", help="đường dẫn sam3.pt")
-    init.add_argument("--no-input", action="store_true", help="không hỏi; dùng cờ, giá trị cũ hoặc mặc định")
-    commands.add_parser("doctor", help="kiểm tra cấu hình và môi trường").add_argument(
-        "--online", action="store_true", help="gọi thử bộ lọc và agent (tốn ít token)"
+    init = commands.add_parser("init", help="create project files; ask for engines, API key and checkpoint")
+    init.add_argument("--compile", help="agent for compile: claude, codex, agy")
+    init.add_argument("--judge", help="box judge: none, jev, gemini, claude, codex, agy")
+    init.add_argument("--checkpoint", help="path to sam3.pt")
+    init.add_argument("--no-input", action="store_true", help="never ask; use flags, existing values or defaults")
+    commands.add_parser("doctor", help="check the project and the environment").add_argument(
+        "--online", action="store_true", help="also call the judge and the agent once (a few tokens)"
     )
-    commands.add_parser("compile", help="đổi label.md thành prompts.yaml").add_argument(
-        "--force", action="store_true", help="ghi đè prompts.yaml"
+    commands.add_parser("compile", help="turn label.md into prompts.yaml").add_argument(
+        "--force", action="store_true", help="overwrite prompts.yaml"
     )
-    commands.add_parser("calibrate", help="chọn cấu hình từng lớp trên ảnh mẫu")
-    commands.add_parser("preview", help="vẽ box của N ảnh đầu, không ghi nhãn").add_argument("n", type=int)
-    commands.add_parser("run", help="gán nhãn mọi ảnh chưa có file nhãn")
+    commands.add_parser("calibrate", help="pick settings per class on the sample images")
+    commands.add_parser("preview", help="draw boxes of the first N images, no labels").add_argument("n", type=int)
+    commands.add_parser("run", help="label every image that has no label file")
     args = parser.parse_args(argv)
     env.apply(Path.cwd())
     try:
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
-        print(f"Lỗi: {e}", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         return 1
 
 
@@ -43,7 +43,7 @@ def _init(p: Project, args: argparse.Namespace) -> int:
 
 
 def _doctor(p: Project, online: bool) -> int:
-    labels = {"ok": "[ok]", "warn": "[cảnh báo]", "fail": "[lỗi]"}
+    labels = {"ok": "[ok]", "warn": "[warn]", "fail": "[fail]"}
     results = doctor.check(p, online=online)
     for c in results:
         print(f"{labels[c.status]} {c.name}: {c.message}")
@@ -52,12 +52,12 @@ def _doctor(p: Project, online: bool) -> int:
 
 def _compile(p: Project, force: bool) -> int:
     cfg = config.compile_config(p)
-    print(f"Gọi {cfg['engine']}...", flush=True)
+    print(f"asking {cfg['engine']}...", flush=True)
     prompts = compile.compile_prompts(p, compile.ask_agent(cfg), force=force)
-    print(f"Đã ghi {p.prompts_yaml.name}")
+    print(f"wrote {p.prompts_yaml.name}")
     for c in prompts.classes.values():
         if not c.sam3:
-            print(f"Lớp {c.name}: không có cụm cho SAM3, sẽ không được gán")
+            print(f"class {c.name}: no SAM3 phrases, it will not be labeled")
     return 0
 
 

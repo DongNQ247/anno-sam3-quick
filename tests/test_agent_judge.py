@@ -22,10 +22,10 @@ def test_sheet_and_prompt_and_scores(project, prompts, image_file):
         seen.append((prompt, files))
         return '{"1": {"pothole": 85}, "2": {"pothole": 5}}'
 
-    j = AgentJudge(CFG, prompts, "Gán ổ gà.", ask)
+    j = AgentJudge(CFG, prompts, "Label potholes.", ask)
     out = j.ask(project, image_file, boxes(2))
     assert out == [{"pothole": 0.85}, {"pothole": 0.05}] and j.tokens == 0
-    assert "Gán ổ gà." in seen[0][0] and "sheet.png" in seen[0][0] and set(seen[0][1]) == {"sheet.png"}
+    assert "Label potholes." in seen[0][0] and "sheet.png" in seen[0][0] and set(seen[0][1]) == {"sheet.png"}
     assert "unsure" not in seen[0][0].split("</rules>")[1]  # a class without sam3 is not asked about
     Image.open(io.BytesIO(seen[0][1]["sheet.png"]))
 

@@ -41,7 +41,7 @@ def images(folder: Path) -> list[Path]:
     stems: dict[str, Path] = {}
     for f in found:
         if f.stem in stems:
-            raise ValueError(f"Hai ảnh trùng tên file nhãn: {stems[f.stem].name} và {f.name} ({folder})")
+            raise ValueError(f"two images share a label file name: {stems[f.stem].name} and {f.name} ({folder})")
         stems[f.stem] = f
     return found
 

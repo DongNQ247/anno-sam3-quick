@@ -18,7 +18,7 @@ def _choose(
 ) -> str:
     if flag is not None:
         if flag not in options:
-            raise ValueError(f"{label} '{flag}' không hợp lệ: chọn một trong {', '.join(options)}")
+            raise ValueError(f"invalid {label} '{flag}': choose one of {', '.join(options)}")
         return flag
     while interactive:
         answer = ask(f"{label} ({'/'.join(options)}) [{current}]: ").strip()
@@ -26,7 +26,7 @@ def _choose(
             return current
         if answer in options:
             return answer
-        say(f"'{answer}' không hợp lệ: chọn một trong {', '.join(options)}")
+        say(f"invalid choice '{answer}': choose one of {', '.join(options)}")
     return current
 
 
@@ -43,22 +43,22 @@ def _checkpoint(root: Path, flag: str | None, saved: dict, interactive: bool, as
         current = "models/sam3.pt"
     if not interactive:
         if flag is None:
-            say("Chưa chọn checkpoint SAM3: đặt SAM3_CHECKPOINT trong .env hoặc chạy lại init; doctor sẽ nhắc")
+            say("no SAM3 checkpoint chosen: set SAM3_CHECKPOINT in .env or run init again; doctor will remind you")
         return None
     if flag is not None:
-        say(f"Không có file {flag}")
+        say(f"no such file: {flag}")
     while True:
         shown = f" [{current}]" if current else ""
-        answer = ask(f"Đường dẫn checkpoint sam3.pt{shown} (Enter để {'giữ' if current else 'bỏ qua'}): ").strip()
+        answer = ask(f"Path to the sam3.pt checkpoint{shown} (Enter to {'keep' if current else 'skip'}): ").strip()
         if not answer:
             if not current:
-                say("Chưa có checkpoint SAM3: đặt SAM3_CHECKPOINT trong .env hoặc chạy lại anno-sam3 init")
+                say("no SAM3 checkpoint: set SAM3_CHECKPOINT in .env or run anno-sam3 init again")
             elif not _exists(root, current):
-                say(f"Giữ {current} nhưng chưa thấy file: anno-sam3 doctor sẽ báo")
+                say(f"kept {current}, but the file is missing: anno-sam3 doctor will report it")
             return None
         if _exists(root, answer):
             return answer
-        say(f"Không có file {answer}")
+        say(f"no such file: {answer}")
 
 
 def _gitignore(root: Path) -> None:
@@ -82,12 +82,12 @@ def run_init(
 ) -> None:
     root = Path(root)
     if checkpoint is not None and not interactive and not _exists(root, checkpoint):
-        raise ValueError(f"--checkpoint {checkpoint}: không có file này")
+        raise ValueError(f"--checkpoint {checkpoint}: no such file")
     created, kept = config.init(root)
     for name in created:
-        say(f"tạo {name}")
+        say(f"created {name}")
     for name in kept:
-        say(f"giữ {name}")
+        say(f"kept {name}")
     path = root / "config.json"
     cfg = json.loads(path.read_text(encoding="utf-8"))
     template = json.loads(config.template("config.json"))
@@ -103,9 +103,9 @@ def run_init(
         del cfg["jev"]
         changed = True
 
-    compile_now = _choose("Agent cho compile", compile_engine, cfg["compile"].get("engine", "claude"),
+    compile_now = _choose("Agent for compile", compile_engine, cfg["compile"].get("engine", "claude"),
                           COMPILE_ENGINES, interactive, ask, say)
-    judge_now = _choose("Bộ lọc box", judge_engine, cfg["judge"].get("engine", "none"), ENGINES, interactive, ask, say)
+    judge_now = _choose("Box judge", judge_engine, cfg["judge"].get("engine", "none"), ENGINES, interactive, ask, say)
     if cfg["compile"].get("engine") != compile_now or cfg["judge"].get("engine") != judge_now:
         cfg["compile"]["engine"], cfg["judge"]["engine"], changed = compile_now, judge_now, True
     if changed:
@@ -117,11 +117,11 @@ def run_init(
         have = bool(os.environ.get(key_env) or saved.get(key_env))
         value = ""
         if interactive:  # hidden input: Enter keeps what exists
-            value = secret(f"{key_env} (nhập ẩn, Enter để {'giữ giá trị cũ' if have else 'bỏ qua'}): ").strip()
+            value = secret(f"{key_env} (hidden, Enter to {'keep the current value' if have else 'skip'}): ").strip()
         if value:
             updates[key_env] = value
         elif not have:
-            say(f"Chưa có {key_env}: đặt trong .env hoặc chạy lại anno-sam3 init")
+            say(f"{key_env} is not set: put it in .env or run anno-sam3 init again")
     ckpt = _checkpoint(root, checkpoint, saved, interactive, ask, say)
     if ckpt is not None:
         updates["SAM3_CHECKPOINT"] = ckpt

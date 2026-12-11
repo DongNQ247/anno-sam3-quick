@@ -50,7 +50,7 @@ def test_compile_writes_valid_yaml_and_sends_label(project):
     ask = replies("Here you go:\n```yaml\n" + GOOD + "\n```")
     prompts = compile_prompts(project, ask)
     assert prompts.classes[0].sam3 == ["pothole"] and load_prompts(project) == prompts
-    assert "Gán ổ gà." in ask.prompts[0] and "3: unsure" in ask.prompts[0]
+    assert "Label potholes." in ask.prompts[0] and "3: unsure" in ask.prompts[0]
 
 
 def test_compile_retries_then_fails(project):
@@ -87,7 +87,7 @@ def test_agent_gets_prompt_in_an_empty_directory_and_only_stdout_counts(project)
 
 
 @pytest.mark.parametrize("code, message", [("import sys; sys.exit('not logged in')", "not logged in"),
-                                           ("import time; time.sleep(30)", "quá")])
+                                           ("import time; time.sleep(30)", "longer than")])
 def test_agent_failures_are_reported(project, code, message):
     use_command(project, code, timeout=1)
     with pytest.raises(AgentError, match=message):

@@ -47,8 +47,8 @@ def test_run_never_overwrites_and_writes_empty(dataset, capsys):
     assert label_of(dataset, "b.png").read_text() == LINE
     assert label_of(dataset, "empty.png").read_text() == ""
     out = capsys.readouterr().out
-    assert "Ảnh đã gán: 3" in out and "pothole: 2" in out and "chưa hiệu chỉnh" in out
-    assert "Không được gán: unsure" in out
+    assert "Labeled images: 3" in out and "pothole: 2" in out and "not calibrated" in out
+    assert "Not labeled: unsure" in out
 
 
 def test_nothing_pending_does_not_load_sam(dataset):
@@ -86,7 +86,7 @@ def test_jev_failure_leaves_no_label(dataset):
 
 
 def test_calibrated_jev_is_never_silently_dropped(dataset):
-    with pytest.raises(ValueError, match="bộ lọc"):
+    with pytest.raises(ValueError, match="judge"):
         run(calibrated(dataset, judge=True), FakeSam(finds_square), None, PROMPTS)
     assert not list(dataset.labels.glob("*.txt"))
 
@@ -108,7 +108,7 @@ def test_jev_rescoring_and_floor(dataset):
 def test_jev_notice_when_enabled_but_class_does_not_use_it(dataset, capsys):
     run(calibrated(dataset), FakeSam(finds_square), FakeJev(), PROMPTS)
     out = capsys.readouterr().out
-    assert "không dùng cho: pothole" in out and "chạy lại anno-sam3 calibrate" in out
+    assert "not used for: pothole" in out and "run anno-sam3 calibrate again" in out
 
 
 def test_stale_calibration_refused(dataset):
@@ -126,7 +126,7 @@ def test_default_plan_without_calibration(dataset):
 
 def test_nothing_to_detect_is_an_error_not_empty_labels(dataset):
     nothing = parse_prompts(yaml.safe_load(PROMPTS_YAML.replace("[good, bad]", "[]")), dataset.classes)
-    with pytest.raises(ValueError, match="Không lớp nào"):
+    with pytest.raises(ValueError, match="no class has"):
         run(dataset, FakeSam(), None, nothing)
     assert not list(dataset.labels.glob("*.txt"))
 
@@ -134,7 +134,7 @@ def test_nothing_to_detect_is_an_error_not_empty_labels(dataset):
 def test_weak_class_labeled_and_reported(dataset, capsys):
     run(calibrated(dataset, tp=3), FakeSam(finds_square), None, PROMPTS)
     assert label_of(dataset, "a.png").read_text().startswith("0 ")
-    assert "pothole" in capsys.readouterr().out.split("Lớp yếu")[1]
+    assert "pothole" in capsys.readouterr().out.split("Weak classes")[1]
 
 
 def test_preview_writes_images_only(dataset):
@@ -164,7 +164,7 @@ def test_never_found_class_runs_on_defaults_and_stays_weak(dataset, capsys):
     assert (c.mode, c.threshold, c.judge) == ("2x2", 0.5, False)
     run(dataset, FakeSam(finds_square), None, PROMPTS)
     assert label_of(dataset, "a.png").read_text() == LINE
-    assert "pothole" in capsys.readouterr().out.split("Lớp yếu")[1]
+    assert "pothole" in capsys.readouterr().out.split("Weak classes")[1]
 
 
 def test_changed_judge_engine_after_calibrate_is_refused(dataset):

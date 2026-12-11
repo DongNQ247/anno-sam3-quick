@@ -108,7 +108,7 @@ def identity(p: Project) -> str:
 
 def _key(cfg: dict) -> None:
     if not os.environ.get(cfg["key_env"]):
-        raise ValueError(f"Thiếu {cfg['key_env']}: chạy anno-sam3 init")
+        raise ValueError(f"{cfg['key_env']} is not set: run anno-sam3 init")
 
 
 def make(p: Project, prompts: Prompts) -> Judge | None:
@@ -116,7 +116,7 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
     section = config.judge_config(p)
     engine = section["engine"]
     if engine not in ENGINES:
-        raise ValueError(f"judge.engine '{engine}' không hợp lệ: chọn một trong {', '.join(ENGINES)}")
+        raise ValueError(f"invalid judge.engine '{engine}': choose one of {', '.join(ENGINES)}")
     if engine == "none":
         return None
     if engine in ("jev", "gemini"):
@@ -134,7 +134,7 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
 
     agent = section["agent"]
     if engine not in agent["commands"]:
-        raise ValueError(f"judge.engine '{engine}' không có trong judge.agent.commands: {', '.join(agent['commands'])}")
+        raise ValueError(f"judge.engine '{engine}' is not in judge.agent.commands: {', '.join(agent['commands'])}")
     cfg = {"engine": engine, "timeout": agent["timeout"], "retries": agent["retries"], "commands": agent["commands"]}
 
     def ask(prompt: str, files: dict[str, bytes]) -> str:

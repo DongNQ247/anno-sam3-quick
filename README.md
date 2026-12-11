@@ -1,129 +1,174 @@
 # anno-sam3
 
-Tự gán nhãn phát hiện đối tượng (YOLO) bằng SAM3 chạy trên máy, theo chữ. Đổi bài toán chỉ cần đổi `label.md`,
-`datasets/data.yaml` và ảnh mẫu. Tùy chọn: một **bộ lọc** (Jev, Gemini Decision hoặc agent CLI) xét lại từng box SAM3 tìm được.
+Automatic object-detection labeling (YOLO format) with SAM3 running locally, driven by text. Moving to a new task only
+needs a new `label.md`, `datasets/data.yaml` and a few sample images. Optionally, a **judge** (Jev, Gemini Decision or an
+agent CLI) reviews every box SAM3 finds.
 
-## Cài đặt
+## Install
 
-Cần Linux/WSL2, GPU NVIDIA, [uv](https://docs.astral.sh/uv/) và checkpoint **SAM 3** `sam3.pt` (không dùng 3.1).
+Needs Linux or WSL2, an NVIDIA GPU, [uv](https://docs.astral.sh/uv/) and the **SAM 3** checkpoint `sam3.pt` (not 3.1).
 
 ```bash
-cd /đường/dẫn/anno-sam3 && uv sync               # một lần, trong thư mục mã nguồn
-mkdir du-an && cd du-an
-uv run --project /đường/dẫn/anno-sam3 anno-sam3 init
+uv tool install git+ssh://git@github.com/DongNQ247/anno-sam3-quick.git
 ```
 
-`init` hỏi lần lượt: agent cho `compile`, bộ lọc box, khoá API (nếu chọn Jev hoặc Gemini; nhập ẩn) và đường dẫn `sam3.pt`.
-Không cần tạo symlink: đường dẫn checkpoint nằm trong `.env`. Chạy lại `init` thì giá trị cũ làm mặc định (Enter để giữ; khoá API nhập ẩn và không bao giờ được in ra); đường dẫn checkpoint phải trỏ tới file có thật, mọi thứ
-khác trong `config.json` (kể cả `compile.commands` đã sửa tay) và `.env` được giữ nguyên.
+The repository is private, so the install goes through your GitHub SSH key. If the `anno-sam3` command is not found, run
+`uv tool update-shell` and open a new terminal.
 
-Không muốn bị hỏi (script, CI): `anno-sam3 init --compile claude --judge none --checkpoint /đường/dẫn/sam3.pt --no-input`.
-Khoá API không bao giờ nhận qua đối số dòng lệnh; đặt vào `.env` hoặc biến môi trường.
+```bash
+uv tool install --reinstall git+ssh://git@github.com/DongNQ247/anno-sam3-quick.git   # update
+uv tool uninstall anno-sam3                                                            # remove
+```
 
-Các lệnh dưới đây chạy trong thư mục dự án gán nhãn.
+## Quick start
 
-## Luồng làm việc
+```bash
+mkdir my-project && cd my-project
+anno-sam3 init        # asks: agent for compile, box judge, API key, path to sam3.pt
+anno-sam3 doctor
+```
 
-`init` → `doctor` → sửa `label.md`, `datasets/data.yaml`, bỏ ảnh vào `datasets/images/` → `compile` → bỏ 20–30 ảnh gán tay
-(định dạng YOLO) vào `samples/images/` và `samples/labels/` → `calibrate` → `preview 10` → `run`.
+Then:
+1. Write `label.md`, set the classes in `datasets/data.yaml`, and put the images in `datasets/images/`.
+2. Run `anno-sam3 compile`.
+3. Put 20–30 hand-labeled images (YOLO format) in `samples/images/` and `samples/labels/`.
+4. Run `anno-sam3 calibrate`, then `anno-sam3 preview 10`, then `anno-sam3 run`.
 
-| Lệnh | Việc |
+All commands run inside the project folder.
+
+`init` asks the questions one by one. The API key question comes only for Jev or Gemini, and the key is typed hidden.
+- **Re-running `init`:** current values are the defaults, and Enter keeps them. A key is never printed.
+- **Checkpoint path:** must point to an existing file.
+- **Everything else is kept:** the rest of `config.json`, including hand-edited `compile.commands`, and `.env`.
+
+Without questions (scripts, CI):
+
+```bash
+anno-sam3 init --compile claude --judge none --checkpoint /path/to/sam3.pt --no-input
+```
+
+API keys are never taken as command-line arguments. Put them in `.env` or in the environment.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| `anno-sam3 init [--compile E] [--judge E] [--checkpoint PATH] [--no-input]` | Tạo thư mục và file mẫu, hỏi engine, khoá và checkpoint; thêm `.env` và `work/` vào `.gitignore` |
-| `anno-sam3 doctor [--online]` | Kiểm tra GPU, checkpoint, cấu hình, CLI agent, khoá, `label.md`, `data.yaml`, ảnh, ảnh mẫu, `prompts.yaml`, `calibration.yaml`. Thoát mã 1 nếu có lỗi; không in khoá. Mặc định không gọi mạng; `--online` thêm một lần gọi rất nhỏ tới bộ lọc và agent đã chọn |
-| `anno-sam3 compile [--force]` | Một lần gọi agent: `label.md` + tên class → `prompts.yaml` |
-| `anno-sam3 calibrate` | Chạy trên ảnh mẫu, chọn cấu hình từng lớp, ghi `calibration.yaml`, in báo cáo |
-| `anno-sam3 preview N` | Chạy N ảnh đầu, vẽ box ra `work/preview/`, không ghi nhãn |
-| `anno-sam3 run` | Gán nhãn mọi ảnh chưa có file nhãn |
+| `anno-sam3 init [--compile E] [--judge E] [--checkpoint PATH] [--no-input]` | Creates folders and template files and asks for engines, key and checkpoint. Adds `.env` and `work/` to `.gitignore` |
+| `anno-sam3 doctor [--online]` | Checks the GPU, checkpoint, config, agent CLIs, keys, `label.md`, `data.yaml`, images, samples, `prompts.yaml` and `calibration.yaml`. Exits 1 on any failure and never prints a key. Offline by default; `--online` also makes one tiny call to the chosen judge and agent |
+| `anno-sam3 compile [--force]` | One agent call: `label.md` and the class names → `prompts.yaml` |
+| `anno-sam3 calibrate` | Runs on the sample images, picks settings per class, writes `calibration.yaml` and prints a report |
+| `anno-sam3 preview N` | Runs the first N images and draws boxes to `work/preview/`; writes no labels |
+| `anno-sam3 run` | Labels every image that has no label file yet |
 
-Ảnh mẫu không có vật phải có file nhãn **rỗng**; ảnh mẫu thiếu file nhãn bị bỏ qua. Nếu `doctor` báo không có ảnh mẫu đã gán
-nhãn, `calibrate` sẽ báo lỗi (vẫn dùng được `preview` và `run` với cấu hình mặc định).
+A sample image with no objects needs an **empty** label file. A sample image without a label file is skipped. If `doctor`
+reports no labeled samples, `calibrate` fails. `preview` and `run` still work with the default settings.
 
-## Chọn engine
+## Choosing engines
 
-`config.json` (có thể commit) giữ lựa chọn:
+`config.json` (fine to commit) holds the choices:
 
-| Mục | Giá trị | Ghi chú |
+| Key | Values | Notes |
 |---|---|---|
-| `compile.engine` | `claude` (mặc định), `codex`, `agy` | CLI agent đã đăng nhập sẵn; lệnh gọi ở `compile.commands` |
-| `judge.engine` | `none` (mặc định), `jev`, `gemini`, `claude`, `codex`, `agy` | Bộ lọc box; `none` thì không gửi ảnh ra ngoài và không tốn token khi gán |
+| `compile.engine` | `claude` (default), `codex`, `agy` | An agent CLI you are already logged into; command lines are in `compile.commands` |
+| `judge.engine` | `none` (default), `jev`, `gemini`, `claude`, `codex`, `agy` | Box judge. `none` sends no image out and costs no tokens while labeling |
 
-| `judge.engine` | Cách chạy | Cần | Số đo (xem dưới) |
+| `judge.engine` | How it works | Needs | Status |
 |---|---|---|---|
-| `none` | Chỉ SAM3 | không | AUC 0,922 |
-| `jev` | 8 vùng cắt mỗi request qua `typesafe-sdk` | `TYPESAFE_API_KEY` | AUC trộn 0,947 |
-| `gemini` | 8 vùng cắt mỗi request qua REST (Gemini Decision), chờ và thử lại khi bị giới hạn tốc độ (429) hoặc mất kết nối | `GEMINI_API_KEY` | AUC trộn 0,978 |
-| `claude` | Ghép tối đa 12 vùng cắt đánh số vào một ảnh `sheet.png`, kèm `label.md`; agent trả JSON phần trăm | CLI `claude` | AUC trộn 0,969 |
-| `codex`, `agy` | Như `claude` | CLI tương ứng | **Chưa kiểm chứng** |
+| `none` | SAM3 only | nothing | AUC 0.922 |
+| `jev` | 8 crops per request through `typesafe-sdk` | `TYPESAFE_API_KEY` | AUC 0.947 (blended) |
+| `gemini` | 8 crops per request through REST (Gemini Decision). Waits and retries on rate limits (429) and dropped connections | `GEMINI_API_KEY` | AUC 0.978 (blended) |
+| `claude` | Up to 12 numbered crops in one `sheet.png`, sent with `label.md`. The agent replies with JSON percentages | `claude` CLI | AUC 0.969 (blended) |
+| `agy` | Same as `claude` | `agy` CLI | Ran on one test image; not measured |
+| `codex` | Same as `claude` | `codex` CLI | **Unverified**: not yet seen reading the image |
 
-`codex` và `agy` làm bộ lọc **chưa được thử thật**: chưa biết chúng đọc được ảnh ở chế độ không tương tác. Có thể chọn, nhưng
-hãy chạy `doctor --online` rồi `preview 3` để xem trước khi tin. Lệnh gọi (kể cả cách đính ảnh bằng `{image}`) nằm ở
-`judge.agent.commands` và sửa được. Agent trả lời hỏng thì được gọi lại (`judge.agent.retries`), quá số lần thì ảnh đó lỗi; không
-bao giờ coi là điểm 0.
+Before trusting `agy` or `codex`, run `doctor --online` and `preview 3`.
+- **Commands:** the command lines, including how the image is attached with `{image}`, are in `judge.agent.commands` and can be
+  edited.
+- **Bad replies:** a broken agent reply is retried (`judge.agent.retries`). When the retries run out, that image fails. A
+  broken reply is never counted as score 0.
 
-Công thức dùng chung: điểm cuối = 0,5·điểm SAM3 + 0,5·điểm bộ lọc của lớp; chỉ hỏi box có điểm SAM3 ≥ 0,3; `calibrate` chọn
-ngưỡng và chỉ bật bộ lọc cho một lớp khi F1 tăng ít nhất 0,02. Bật, tắt hoặc đổi bộ lọc (engine hoặc model) sau khi đã hiệu chỉnh thì `run` và `preview` từ chối
-và bảo chạy lại `calibrate`; `doctor` báo lỗi tương tự.
+**How the scores combine:**
+- **Final score:** 0.5 × SAM3 score + 0.5 × the judge's score for the class.
+- **Which boxes go to the judge:** only boxes with a SAM3 score ≥ 0.3.
+- **What `calibrate` decides:** the threshold, and whether to use the judge for each class. The judge is used for a class only
+  when it raises F1 by at least 0.02.
+- **Changing the judge:** if you turn the judge on or off, or change its engine or model, after calibrating, `run` and
+  `preview` refuse and ask you to run `calibrate` again. `doctor` reports the same.
+
+**Cost of Gemini Decision:** about 1,400 input tokens per box. At the published price of about $0.10 per million input tokens
+(output is free), 1,000 images with about 15 boxes each cost about $2. On the free tier the rate limit, not the price, is
+what slows a run.
 
 ## `.env`
 
-Nằm trong thư mục dự án, quyền `0600`, **không commit** (`init` thêm vào `.gitignore`). Biến môi trường thật luôn thắng `.env`.
+Lives in the project folder with mode `0600` and is **not committed** (`init` adds it to `.gitignore`). Real environment
+variables always win over `.env`.
 
-| Biến | Ý nghĩa |
+| Variable | Meaning |
 |---|---|
-| `SAM3_CHECKPOINT` | Đường dẫn `sam3.pt` (`~` được mở rộng, đường dẫn tương đối tính từ thư mục dự án). Không có thì `models/sam3.pt` |
-| `GEMINI_API_KEY` | Khi `judge.engine` là `gemini` |
-| `TYPESAFE_API_KEY` | Khi `judge.engine` là `jev` |
+| `SAM3_CHECKPOINT` | Path to `sam3.pt`. `~` is expanded, and a relative path starts from the project folder. If unset, `models/sam3.pt` is used |
+| `GEMINI_API_KEY` | Used when `judge.engine` is `gemini` |
+| `TYPESAFE_API_KEY` | Used when `judge.engine` is `jev` |
 
-## Trạng thái nằm ở file
+## Project files
 
-| File | Ý nghĩa |
+| File | Meaning |
 |---|---|
-| `config.json` | Engine cho `compile` và bộ lọc, lệnh gọi agent, thiết bị SAM3 |
-| `.env` | Phần riêng của máy và khoá API (không commit) |
-| `prompts.yaml` | `compile` tạo, sửa tay được: mỗi lớp có `sam3` (cụm cho SAM3) và `describe` (mô tả cho bộ lọc) |
-| `calibration.yaml` | `calibrate` tạo. Sửa `prompts.yaml` (kể cả `describe`, `other`, `ignore_classes`) thì phải `calibrate` lại. Lớp không cấu hình nào tìm được vật nằm ở `weak` và chạy theo mặc định |
-| `datasets/labels/*.txt` | Ảnh đã gán. Không bao giờ bị ghi đè; xoá file để gán lại |
-| `work/cache/` | Box thô SAM3 và câu trả lời của bộ lọc theo ảnh; xoá được, nhưng bộ lọc trả phí sẽ tính tiền lại |
-| `work/errors/` | Ảnh lỗi ở lượt `run`; chạy lại thì thử lại |
+| `config.json` | Engines for `compile` and the judge, agent command lines, SAM3 device |
+| `.env` | Machine-specific settings and API keys (not committed) |
+| `prompts.yaml` | Made by `compile`, editable by hand. Each class has `sam3` (phrases for SAM3) and `describe` (description for the judge) |
+| `calibration.yaml` | Made by `calibrate`. After editing `prompts.yaml` (including `describe`, `other` and `ignore_classes`), run `calibrate` again. Classes that no setting could find are listed under `weak` and run with defaults |
+| `datasets/labels/*.txt` | Labeled images. Never overwritten; delete a file to label that image again |
+| `work/cache/` | Raw SAM3 boxes and judge answers per image. Safe to delete, but a paid judge will charge again |
+| `work/errors/` | Images that failed during `run`. They are retried on the next run |
 
-Dừng giữa chừng rồi chạy lại `run` sẽ làm tiếp; bộ lọc bị giới hạn tốc độ giữa chừng thì các batch đã xong còn trong cache.
+**Resuming:**
+- **Stopped `run`:** running it again carries on where it stopped.
+- **Rate-limited judge:** batches that already finished stay in the cache.
 
-Không có `calibration.yaml`: `preview` và `run` dùng mọi cụm, cách cắt 2x2, ngưỡng 0,5, không bộ lọc.
+Without `calibration.yaml`, `preview` and `run` use every phrase, 2x2 tiling, threshold 0.5 and no judge.
 
-### Dự án làm bằng bản cũ
+### Projects made with an earlier version
 
-Bản trước dùng tên `jev`. Công cụ chưa phát hành nên không có đường chuyển đổi tự động; file cũ báo lỗi nêu cách sửa:
+The earlier version used the name `jev` for what is now `describe` and `judge`. Old files fail with a message that says what
+to change:
 
-- `prompts.yaml`: đổi trường `jev` của từng lớp thành `describe` (hoặc `compile --force` để tạo lại).
-- `config.json`: mục `jev` thành mục `judge`; chạy lại `anno-sam3 init` sẽ thêm mục mới, bỏ mục cũ và giữ phần còn lại.
-  Khoá `checkpoint` trong `sam3` không còn được đọc: dùng `SAM3_CHECKPOINT`.
-- `calibration.yaml`: **không sửa tay được**, chỉ cần chạy lại `anno-sam3 calibrate` (đổi tên khoá không đủ: file còn ghi
-  bộ lọc đã dùng và dấu vân tay của `prompts.yaml`, nên `run` và `preview` từ chối file cũ). Việc này cũng áp dụng khi đổi
-  `judge.engine` hoặc model của bộ lọc sau khi đã hiệu chỉnh.
+- **`prompts.yaml`:** rename each class's `jev` field to `describe`, or run `compile --force`.
+- **`config.json`:**
+  - **Judge section:** the `jev` section becomes a `judge` section. Running `anno-sam3 init` again adds the new section,
+    drops the old one and keeps the rest.
+  - **Checkpoint:** the `checkpoint` key under `sam3` is no longer read. Use `SAM3_CHECKPOINT` instead.
+- **`calibration.yaml`:** cannot be fixed by hand; run `anno-sam3 calibrate` again. The file records the judge it was made with
+  and a fingerprint of `prompts.yaml`, so renaming keys is not enough.
 
-## Dữ liệu gửi ra ngoài
+## Data sent off the machine
 
-- `compile`: nội dung `label.md` và tên các class, qua CLI agent đã chọn. Không gửi ảnh; agent chạy trong thư mục rỗng.
-- `jev`, `gemini`: vùng cắt của ảnh quanh từng box ứng viên (kèm khung đỏ) và mô tả các lớp, gửi tới dịch vụ đó. Ảnh mẫu cũng
-  được gửi khi `calibrate`.
-- `claude`, `codex`, `agy` làm bộ lọc: tấm ảnh ghép các vùng cắt và toàn bộ `label.md`, gửi tới dịch vụ của agent đó.
-- `none` và SAM3: không gửi gì; SAM3 chạy hoàn toàn trên máy.
+- **`compile`:** the text of `label.md` and the class names, through the chosen agent CLI. No images; the agent runs in an
+  empty folder.
+- **`jev`, `gemini`:** a crop of the image around each candidate box (with a red frame) and the class descriptions. Sample
+  images are sent too during `calibrate`.
+- **`claude`, `codex`, `agy` as judge:** the sheet of crops and the whole of `label.md`, sent to that agent's service.
+- **`none` and SAM3:** nothing. SAM3 runs entirely on your machine.
+- **`doctor --online`:** a blank 64 px image and one short question.
 
-`doctor --online` cũng gửi ra ngoài (một vùng trắng 64 px và một câu hỏi ngắn).
+## GPU
 
-## Yêu cầu GPU
+4 GB or more.
+- **Memory:** peak use measured 4.0–5.8 GiB (images up to 3680×2760, 4 phrases). A 4 GiB card works because WSL2 borrows
+  system RAM, so 4 GiB cards are **supported on WSL2 only**. Native Linux is untested and may need a bigger card.
+- **Speed:** on an RTX 3050 4 GB with 2x2 tiling, about 10–11 s per image with 1 phrase and 15–18 s per image with 4 phrases.
 
-Từ 4 GB. Đỉnh bộ nhớ đo được 4,0–5,8 GiB (ảnh tới 3680×2760, 4 cụm): card 4 GiB chạy được nhờ WSL2 mượn RAM, và **chỉ
-cam kết WSL2** cho card 4 GiB. Linux gốc chưa thử và có thể cần card lớn hơn.
+## About the numbers
 
-Trên RTX 3050 4 GB, cách cắt 2x2: khoảng 10–11 giây/ảnh với 1 cụm, 15–18 giây/ảnh với 4 cụm.
+- **Optimistic:** the numbers `calibrate` prints are picked on the sample images themselves. They are not a guaranteed
+  accuracy.
+- **Small classes:** with fewer than 10 sample objects the numbers are unreliable.
+- **Weak classes:** a class with recall < 0.5 should be labeled by hand.
+- **Review:** always check the labels in a review tool before using them.
 
-## Về số đo
-
-Số `calibrate` in ra được chọn ngay trên ảnh mẫu nên **lạc quan hơn thực tế**; đó không phải độ chính xác đảm bảo. Lớp có
-dưới 10 vật mẫu thì số không đáng tin; lớp recall < 0,5 cần gán tay. Luôn xem lại nhãn bằng công cụ duyệt trước khi dùng.
-
-Số đo cơ sở trên bộ ổ gà (một lớp, 75 ảnh đo, 235 box, AUC xếp hạng box đúng trên box sai): chỉ SAM3 0,922; Jev trộn 0,947;
-`claude` trộn 0,969; Gemini trộn 0,978. Mức cắt cho điểm trộn chưa được chọn theo cách công bằng trên ảnh mẫu, và `codex`,
-`agy` chưa có số đo. Đây là số của một bài toán, một tập ảnh.
+Baseline on a pothole dataset (one class, 75 test images, 235 boxes, AUC of ranking true boxes above false ones):
+- **AUC:** SAM3 alone 0.922, blended with Jev 0.947, with `claude` 0.969, with Gemini 0.978.
+- **Caveats:**
+  - The cut-off for the blended score was not chosen fairly on sample images.
+  - `codex` and `agy` have no measurement.
+  - These are numbers from one task on one image set.

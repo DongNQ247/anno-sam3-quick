@@ -64,8 +64,8 @@ def default_probes(p: Project) -> Probes:
 
     def ping_agent(engine: str) -> None:
         cfg = {**config.compile_config(p), "engine": engine}
-        if not compile.ask_agent(cfg)("Trả lời đúng một từ: OK").strip():
-            raise RuntimeError(f"{engine} không trả lời gì")
+        if not compile.ask_agent(cfg)("Reply with exactly one word: OK").strip():
+            raise RuntimeError(f"{engine} gave no reply")
 
     return Probes(cuda, shutil.which, ping_judge, ping_agent)
 
@@ -81,9 +81,9 @@ def _command(cfg: dict, engine: str) -> str:
 def _gpu(p, probes):
     available, gib = probes.cuda()
     if not available:
-        return "fail", "Không có CUDA: SAM3 cần GPU NVIDIA"
+        return "fail", "no CUDA: SAM3 needs an NVIDIA GPU"
     if gib < MIN_GIB:
-        return "warn", f"GPU {gib} GiB, dưới {MIN_GIB} GiB: SAM3 có thể hết bộ nhớ"
+        return "warn", f"GPU {gib} GiB, under {MIN_GIB} GiB: SAM3 may run out of memory"
     return "ok", f"CUDA, {gib} GiB"
 
 
@@ -91,17 +91,19 @@ def _checkpoint(p, probes):
     path = config.checkpoint_path(p)
     if path.is_file():
         return "ok", str(path)
-    return "fail", f"Không có file {path}: chạy anno-sam3 init hoặc đặt SAM3_CHECKPOINT"
+    return "fail", f"no file {path}: run anno-sam3 init or set SAM3_CHECKPOINT"
 
 
 def _config(p, probes):
     if "jev" in p.config:
-        return "fail", "config.json còn mục jev cũ: xoá nó, thêm mục judge như file mẫu hoặc chạy lại anno-sam3 init"
+        return "fail", (
+            "config.json has the old jev section: replace it with judge as in the template, or run anno-sam3 init again"
+        )
     compile_engine, judge_engine = _engines(p)  # judge_config explains a project that has no judge section
     if compile_engine not in judge.AGENTS:
-        return "fail", f"compile.engine '{compile_engine}' không hợp lệ: {', '.join(judge.AGENTS)}"
+        return "fail", f"invalid compile.engine '{compile_engine}', choose one of {', '.join(judge.AGENTS)}"
     if judge_engine not in judge.ENGINES:
-        return "fail", f"judge.engine '{judge_engine}' không hợp lệ: {', '.join(judge.ENGINES)}"
+        return "fail", f"invalid judge.engine '{judge_engine}', choose one of {', '.join(judge.ENGINES)}"
     return "ok", f"compile.engine {compile_engine}, judge.engine {judge_engine}"
 
 
@@ -109,86 +111,86 @@ def _compile_cli(p, probes):
     cfg = config.compile_config(p)
     command = _command(cfg, cfg["engine"])
     if probes.which(command) is None:
-        return "fail", f"Không thấy lệnh {command} trong PATH (compile.engine {cfg['engine']})"
+        return "fail", f"command {command} not found in PATH (compile.engine {cfg['engine']})"
     return "ok", f"{command}"
 
 
 def _judge_key(p, probes):
     engine = config.judge_config(p)["engine"]
     if engine not in ("jev", "gemini"):
-        return "ok", "bộ lọc đang chọn không cần khoá"
+        return "ok", "the chosen judge needs no key"
     name = config.judge_config(p)[engine]["key_env"]
     if os.environ.get(name):
-        return "ok", f"có {name}"
-    return "fail", f"Thiếu {name}: chạy anno-sam3 init hoặc đặt trong .env"
+        return "ok", f"{name} is set"
+    return "fail", f"{name} is not set: run anno-sam3 init or put it in .env"
 
 
 def _judge_cli(p, probes):
     section = config.judge_config(p)
     engine = section["engine"]
     if engine not in judge.AGENTS:
-        return "ok", "bộ lọc đang chọn không dùng agent CLI"
+        return "ok", "the chosen judge uses no agent CLI"
     command = _command(section["agent"], engine)
     if probes.which(command) is None:
-        return "fail", f"Không thấy lệnh {command} trong PATH (judge.engine {engine})"
+        return "fail", f"command {command} not found in PATH (judge.engine {engine})"
     return "ok", command
 
 
 def _label(p, probes):
     if not p.label_md.is_file() or not p.label_md.read_text(encoding="utf-8").strip():
-        return "fail", "label.md trống hoặc không có: viết quy tắc gán nhãn vào đó"
-    return "ok", "có nội dung"
+        return "fail", "label.md is empty or missing: write the labeling rules there"
+    return "ok", "has content"
 
 
 def _data(p, probes):
-    return "ok", f"{len(p.classes)} lớp"
+    return "ok", f"{len(p.classes)} class{'' if len(p.classes) == 1 else 'es'}"
 
 
 def _images(p, probes):
     count = len(files.images(p.images)) if p.images.is_dir() else 0
-    return ("ok", f"{count} ảnh") if count else ("warn", "Chưa có ảnh trong datasets/images")
+    return ("ok", f"{count} images") if count else ("warn", "no images in datasets/images yet")
 
 
 def _samples(p, probes):
     found = files.images(p.samples_images) if p.samples_images.is_dir() else []
     labeled = [f for f in found if files.label(p.samples_labels, f.name).exists()]
     if not labeled:
-        return "warn", "Chưa có ảnh mẫu đã gán nhãn trong samples/: calibrate sẽ báo lỗi"
-    return "ok", f"{len(labeled)} ảnh mẫu đã gán nhãn"
+        return "warn", "no labeled sample images in samples/ yet: calibrate will fail"
+    return "ok", f"{len(labeled)} labeled sample images"
 
 
 def _prompts(p, probes):
     if not p.prompts_yaml.exists():
-        return "warn", "Chưa có prompts.yaml: chạy anno-sam3 compile"
+        return "warn", "no prompts.yaml yet: run anno-sam3 compile"
     try:
         config.load_prompts(p)
     except ValueError as e:
         return "fail", str(e)
-    return "ok", "hợp lệ"
+    return "ok", "valid"
 
 
 def _calibration(p, probes):
     if not p.calibration_yaml.exists():
-        return "warn", "Chưa có calibration.yaml: chạy anno-sam3 calibrate"
+        return "warn", "no calibration.yaml yet: run anno-sam3 calibrate"
     try:
         prompts = config.load_prompts(p)
         run.plan(p, prompts)
     except ValueError as e:  # run and preview refuse the same file
         return "fail", str(e)
     except (yaml.YAMLError, AttributeError, TypeError):
-        return "fail", "calibration.yaml không đọc được: chạy lại anno-sam3 calibrate"
-    return "ok", "khớp prompts.yaml"
+        return "fail", "cannot read calibration.yaml: run anno-sam3 calibrate again"
+    return "ok", "matches prompts.yaml"
 
 
 def _ping_judge(p, probes):
     probes.ping_judge()
-    return "ok", "bộ lọc trả lời"
+    return "ok", "the judge replied"
 
 
 def _ping_agent(engine):
     def ping(p, probes):
         probes.ping_agent(engine)
-        return "ok", f"{engine} trả lời"
+        return "ok", f"{engine} replied"
 
     return ping
 
@@ -218,13 +220,13 @@ def check(p: Project, online: bool = False, probes: Probes | None = None) -> lis
         try:
             status, message = fn(p, probes)
         except Exception as e:  # noqa: BLE001 - a broken check must not hide the others
-            status, message = "fail", f"không kiểm tra được: {e}"
+            status, message = "fail", f"could not check: {e}"
         out.append(Check(name, status, _mask(message)))
     return out
 
 
 def _failing(error: Exception):
     def fail(p, probes):
-        raise RuntimeError(f"không đọc được cấu hình: {error}")
+        raise RuntimeError(f"cannot read the configuration: {error}")
 
     return fail

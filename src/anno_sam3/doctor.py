@@ -8,10 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from PIL import Image
 
-from anno_sam3 import compile, config, files, judge, run
+from anno_sam3 import compile, config, files, judge
 from anno_sam3.config import Project
 
 Status = Literal["ok", "warn", "fail"]
@@ -151,14 +150,6 @@ def _images(p, probes):
     return ("ok", f"{count} images") if count else ("warn", "no images in datasets/images yet")
 
 
-def _samples(p, probes):
-    found = files.images(p.samples_images) if p.samples_images.is_dir() else []
-    labeled = [f for f in found if files.label(p.samples_labels, f.name).exists()]
-    if not labeled:
-        return "warn", "no labeled sample images in samples/ yet: calibrate will fail"
-    return "ok", f"{len(labeled)} labeled sample images"
-
-
 def _prompts(p, probes):
     if not p.prompts_yaml.exists():
         return "warn", "no prompts.yaml yet: run anno-sam3 compile"
@@ -167,19 +158,6 @@ def _prompts(p, probes):
     except ValueError as e:
         return "fail", str(e)
     return "ok", "valid"
-
-
-def _calibration(p, probes):
-    if not p.calibration_yaml.exists():
-        return "warn", "no calibration.yaml yet: run anno-sam3 calibrate"
-    try:
-        prompts = config.load_prompts(p)
-        run.plan(p, prompts)
-    except ValueError as e:  # run and preview refuse the same file
-        return "fail", str(e)
-    except (yaml.YAMLError, AttributeError, TypeError):
-        return "fail", "cannot read calibration.yaml: run anno-sam3 calibrate again"
-    return "ok", "matches prompts.yaml"
 
 
 def _ping_judge(p, probes):
@@ -198,7 +176,7 @@ def _ping_agent(engine):
 CHECKS = [
     ("gpu", _gpu), ("checkpoint", _checkpoint), ("config", _config), ("compile-cli", _compile_cli),
     ("judge-key", _judge_key), ("judge-cli", _judge_cli), ("label.md", _label), ("data.yaml", _data),
-    ("images", _images), ("samples", _samples), ("prompts", _prompts), ("calibration", _calibration),
+    ("images", _images), ("prompts", _prompts),
 ]  # fmt: skip
 
 

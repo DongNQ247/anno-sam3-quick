@@ -6,7 +6,7 @@ from anno_sam3 import cli, config, files
 def test_init_creates_then_keeps(tmp_path):
     created, kept = config.init(tmp_path)
     assert {"config.json", "label.md", "datasets/data.yaml"} <= set(created) and not kept
-    assert (tmp_path / "samples/images").is_dir() and (tmp_path / "models").is_dir()
+    assert (tmp_path / "datasets/images").is_dir() and (tmp_path / "models").is_dir()
     assert config.init(tmp_path)[0] == []
     assert config.Project(tmp_path).config["judge"]["engine"] == "none"
 

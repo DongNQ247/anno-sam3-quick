@@ -74,13 +74,6 @@ def seeing(image, phrase):
     return [(0.9, box)] if box and image.size != (1000, 500) else []
 
 
-def noisy(image, phrase):
-    """In the whole image: the square, and a stronger false box."""
-    if phrase != "good" or image.size != (1000, 500) or not image.getbbox():
-        return []
-    return [(0.6, image.getbbox()), (0.7, WRONG)]
-
-
 class FakeJev:
     def __init__(self, probability=lambda box: 1.0 if box[0] < 500 else 0.0):
         self.probability = probability
@@ -91,15 +84,6 @@ class FakeJev:
         self.asked.extend(boxes)
         self.tokens += len(boxes)
         return [{"pothole": self.probability(b), "unsure": 0.0, "other": 0.0} for b in boxes]
-
-
-@pytest.fixture
-def sample_project(project):
-    project.prompts_yaml.write_text(PROMPTS_YAML)
-    for name in ("s1", "s2"):
-        square_image(project.samples_images / f"{name}.png")
-        (project.samples_labels / f"{name}.txt").write_text("0 0.125 0.25 0.05 0.1\n")
-    return project
 
 
 @pytest.fixture

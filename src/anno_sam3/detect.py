@@ -76,7 +76,7 @@ def write_cache(path: Path, key: list, entries: dict) -> None:
 
 
 def cache_file(p: Project, path: Path, suffix: str) -> Path:
-    """Samples and dataset images may share names, so each source folder has its own cache."""
+    """One cache file per image, grouped by the folder that holds its `images` directory."""
     return p.cache / path.parent.parent.name / f"{path.name}{suffix}"
 
 

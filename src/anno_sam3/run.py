@@ -4,71 +4,37 @@ import time
 from collections import Counter
 from pathlib import Path
 
-import yaml
 from PIL import ImageDraw, ImageFont
 
 from anno_sam3 import files
-from anno_sam3.calibrate import Choice, fingerprint
-from anno_sam3.config import Project, Prompts
+from anno_sam3.config import ClassPrompt, Project, Prompts
 from anno_sam3.detect import load_image, raw
-from anno_sam3.geometry import MODES, Det, cross_class, merge
-from anno_sam3.judge import JUDGE_FLOOR, identity
+from anno_sam3.geometry import Det, cross_class, merge
+from anno_sam3.judge import JUDGE_FLOOR
+
+THRESHOLD = 0.4
+MODE = "2x2"
 
 
-def plan(p: Project, prompts: Prompts) -> dict[int, Choice]:
-    """Settings of every class that gets labeled: calibrated, or the default."""
-    saved: dict = {}
-    if p.calibration_yaml.exists():
-        data = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("fingerprint") != fingerprint(prompts):
-            raise ValueError("calibration.yaml does not match prompts.yaml: run anno-sam3 calibrate again")
-        if data.get("judge_id") != identity(p):
-            raise ValueError(
-                f"calibration.yaml was made for judge '{data.get('judge_id')}', the judge is now '{identity(p)}': "
-                "run anno-sam3 calibrate again"
-            )
-        saved = data.get("classes") or {}
-    out = {}
-    for i, c in prompts.classes.items():
-        if i in prompts.ignore or not c.sam3:
-            continue
-        try:
-            out[i] = Choice(**saved[i]) if i in saved else Choice(list(c.sam3), "2x2", 0.5, False, 0, 0, 0)
-        except TypeError as e:
-            raise ValueError("calibration.yaml has the wrong format: run anno-sam3 calibrate again") from e
-        if out[i].mode not in MODES:
-            raise ValueError("calibration.yaml has the wrong format: run anno-sam3 calibrate again")
+def labeled(prompts: Prompts) -> dict[int, ClassPrompt]:
+    """The classes that get labeled: those with SAM3 phrases that are not ignored."""
+    out = {i: c for i, c in prompts.classes.items() if i not in prompts.ignore and c.sam3}
+    if not out:
+        raise ValueError("no class has SAM3 phrases: fix sam3 in prompts.yaml")
     return out
 
 
-def _checked_plan(p: Project, judge, prompts: Prompts) -> dict[int, Choice]:
-    choices = plan(p, prompts)
-    if not choices:
-        raise ValueError("no class has SAM3 phrases: fix sam3 in prompts.yaml")
-    needs = [prompts.classes[i].name for i, c in choices.items() if c.judge]
-    if needs and judge is None:
-        raise ValueError(
-            f"calibration uses the judge for {', '.join(needs)} but judge.engine is none: set judge.engine in "
-            "config.json or run anno-sam3 calibrate again"
-        )
-    return choices
-
-
-def detect_image(
-    p: Project, sam, judge, path: Path, choices: dict[int, Choice], prompts: Prompts
-) -> list[tuple[int, Det]]:
-    modes = {c.mode for c in choices.values()}
-    phrases = {phrase for c in choices.values() for phrase in c.phrases}
-    boxes = raw(p, sam, path, modes, phrases)
+def detect_image(p: Project, sam, judge, path: Path, prompts: Prompts, threshold: float) -> list[tuple[int, Det]]:
+    classes = labeled(prompts)
+    boxes = raw(p, sam, path, {MODE}, {phrase for c in classes.values() for phrase in c.sam3})
     found: list[tuple[int, Det]] = []
-    for i, c in choices.items():
-        dets = merge([d for phrase in c.phrases for d in boxes[c.mode][phrase]])
-        if c.judge:
+    for i, c in classes.items():
+        dets = merge([d for phrase in c.sam3 for d in boxes[MODE][phrase]])
+        if judge is not None:
             dets = [d for d in dets if d[0] >= JUDGE_FLOOR]
             answers = judge.ask(p, path, [box for _, box in dets]) if dets else []
-            name = prompts.classes[i].name
-            dets = [(0.5 * s + 0.5 * a[name], box) for (s, box), a in zip(dets, answers, strict=True)]
-        found += [(i, d) for d in dets if d[0] >= c.threshold]
+            dets = [(0.5 * s + 0.5 * a[c.name], box) for (s, box), a in zip(dets, answers, strict=True)]
+        found += [(i, d) for d in dets if d[0] >= threshold]
     return cross_class(found)
 
 
@@ -82,32 +48,19 @@ def _yolo(found: list[tuple[int, Det]], size: tuple[int, int]) -> str:
     return "".join(lines)
 
 
-def _notices(p: Project, judge, prompts: Prompts, choices: dict[int, Choice]) -> None:
-    """What the user must know about how far these labels can be trusted."""
-    names = {i: c.name for i, c in prompts.classes.items()}
-    skipped = [name for i, name in names.items() if i not in choices]
+def _notices(judge, prompts: Prompts, threshold: float) -> None:
+    """What produced these boxes, and what was left out."""
+    score = "blend of SAM3 and judge" if judge is not None else "SAM3"
+    print(f"Threshold: {threshold:.2f} on the {score} score (change with --threshold)")
+    classes = labeled(prompts)
+    skipped = [c.name for i, c in prompts.classes.items() if i not in classes]
     if skipped:
         print(f"Not labeled: {', '.join(skipped)}")
-    uncalibrated = [names[i] for i, c in choices.items() if not c.objects]
-    if not p.calibration_yaml.exists():
-        print("Warning: not calibrated (no calibration.yaml); using every phrase, 2x2, threshold 0.5")
-    elif uncalibrated:
-        print(f"Warning: not calibrated, using defaults: {', '.join(uncalibrated)}")
-    without = [names[i] for i, c in choices.items() if not c.judge]
-    if judge is not None and without:
-        print(f"The judge is on but not used for: {', '.join(without)} (used only where calibrate found it helps; "
-              "if you turned the judge on after calibrating, run anno-sam3 calibrate again)")
-    never_found = []
-    if p.calibration_yaml.exists():
-        never_found = yaml.safe_load(p.calibration_yaml.read_text(encoding="utf-8")).get("weak") or []
-    weak = [names[i] for i, c in choices.items() if i in never_found or (c.objects and c.tp / c.objects < 0.5)]
-    if weak:
-        print(f"Weak classes (recall < 0.5 in calibration, label them by hand): {', '.join(weak)}")
 
 
-def run(p: Project, sam, judge, prompts: Prompts) -> int:
+def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) -> int:
     start = time.monotonic()
-    choices = _checked_plan(p, judge, prompts)
+    classes = labeled(prompts)
     pending = []
     for path in files.images(p.images):
         if files.label(p.labels, path.name).exists():
@@ -120,7 +73,7 @@ def run(p: Project, sam, judge, prompts: Prompts) -> int:
     for n, path in enumerate(pending, 1):
         error = p.errors / f"{path.name}.txt"
         try:
-            found = detect_image(p, sam, judge, path, choices, prompts)
+            found = detect_image(p, sam, judge, path, prompts, threshold)
             text = _yolo(found, load_image(path).size)
             if files.write_new(files.label(p.labels, path.name), text):
                 done += 1
@@ -132,18 +85,18 @@ def run(p: Project, sam, judge, prompts: Prompts) -> int:
             files.write(error, f"{type(e).__name__}: {e}\n")
             print(f"{n}/{len(pending)} {path.name}: error: {e}", flush=True)
     print(f"\nLabeled images: {done}")
-    for i in choices:
-        print(f"  {prompts.classes[i].name}: {count[i]} box")
+    for i, c in classes.items():
+        print(f"  {c.name}: {count[i]} box")
     print(f"Failed images: {failed}" + (f" (see {p.errors})" if failed else ""))
     if judge is not None:
         print(f"Judge tokens: {judge.tokens}")
     print(f"Time: {time.monotonic() - start:.1f} s")
-    _notices(p, judge, prompts, choices)
+    _notices(judge, prompts, threshold)
     return 1 if failed else 0
 
 
-def preview(p: Project, sam, judge, prompts: Prompts, n: int) -> int:
-    choices = _checked_plan(p, judge, prompts)
+def preview(p: Project, sam, judge, prompts: Prompts, n: int, threshold: float = THRESHOLD) -> int:
+    labeled(prompts)  # fail before loading the model
     chosen = files.images(p.images)[:n]
     if chosen:
         sam.load()
@@ -151,7 +104,7 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int) -> int:
     failed = 0
     for path in chosen:
         try:
-            found = detect_image(p, sam, judge, path, choices, prompts)
+            found = detect_image(p, sam, judge, path, prompts, threshold)
             image = load_image(path)
             draw = ImageDraw.Draw(image)
             width = max(2, max(image.size) // 600)
@@ -168,5 +121,5 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int) -> int:
     print(f"Preview images: {p.preview}")
     if judge is not None:
         print(f"Judge tokens: {judge.tokens}")
-    _notices(p, judge, prompts, choices)
+    _notices(judge, prompts, threshold)
     return 1 if failed else 0

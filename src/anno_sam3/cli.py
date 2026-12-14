@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from anno_sam3 import calibrate, compile, config, detect, doctor, env, judge, run, setup
+from anno_sam3 import compile, config, detect, doctor, env, judge, run, setup
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
@@ -22,9 +22,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("compile", help="turn label.md into prompts.yaml").add_argument(
         "--force", action="store_true", help="overwrite prompts.yaml"
     )
-    commands.add_parser("calibrate", help="pick settings per class on the sample images")
-    commands.add_parser("preview", help="draw boxes of the first N images, no labels").add_argument("n", type=int)
-    commands.add_parser("run", help="label every image that has no label file")
+    preview = commands.add_parser("preview", help="draw boxes of the first N images, no labels")
+    preview.add_argument("n", type=int)
+    label = commands.add_parser("run", help="label every image that has no label file")
+    for command in (preview, label):
+        command.add_argument(
+            "--threshold", type=_threshold, default=run.THRESHOLD, help=f"lowest score kept (default {run.THRESHOLD})"
+        )
     args = parser.parse_args(argv)
     env.apply(Path.cwd())
     try:
@@ -34,6 +38,13 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+
+
+def _threshold(text: str) -> float:
+    value = float(text)
+    if not detect.FLOOR <= value <= 1:
+        raise argparse.ArgumentTypeError(f"must be between {detect.FLOOR} and 1")
+    return value
 
 
 def _init(p: Project, args: argparse.Namespace) -> int:
@@ -75,12 +86,9 @@ def _command(args: argparse.Namespace, p: Project) -> int:
         return _compile(p, args.force)
     prompts = load_prompts(p)
     models = _models(p, prompts)
-    if args.command == "calibrate":
-        calibrate.calibrate(p, *models)
-        return 0
     if args.command == "preview":
-        return run.preview(p, *models, prompts, args.n)
-    return run.run(p, *models, prompts)
+        return run.preview(p, *models, prompts, args.n, args.threshold)
+    return run.run(p, *models, prompts, args.threshold)
 
 
 if __name__ == "__main__":

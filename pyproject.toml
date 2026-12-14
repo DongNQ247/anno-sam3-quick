@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "anno-sam3"
 dynamic = ["version"]
-description = "YOLO labeling for any task: SAM3 text prompts, calibrated on hand-labeled samples"
+description = "YOLO labeling for any task: SAM3 text prompts, with an optional box judge"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "sam3",

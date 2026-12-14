@@ -99,13 +99,6 @@ def ask_cached(
     return [answers[k] for k in keys]
 
 
-def identity(p: Project) -> str:
-    """Which filter a calibration was tuned for: the engine, and the model when the engine has one."""
-    section = config.judge_config(p)
-    engine = section["engine"]
-    return f"{engine}:{section[engine]['model']}" if engine in ("jev", "gemini") else engine
-
-
 def _key(cfg: dict) -> None:
     if not os.environ.get(cfg["key_env"]):
         raise ValueError(f"{cfg['key_env']} is not set: run anno-sam3 init")

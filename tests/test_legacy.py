@@ -6,7 +6,7 @@ import pytest
 import yaml
 from conftest import PROMPTS_YAML
 
-from anno_sam3 import cli, config, run
+from anno_sam3 import cli, config
 from anno_sam3.config import parse_prompts
 
 CLASSES = {0: "pothole", 3: "unsure"}
@@ -23,15 +23,6 @@ def test_old_config_with_jev_section_is_explained(project):
     project.__dict__.pop("config", None)
     with pytest.raises(ValueError, match="judge"):
         config.judge_config(project)
-
-
-def test_old_calibration_is_refused_not_keyerror(project):
-    project.prompts_yaml.write_text(PROMPTS_YAML)
-    old = {"fingerprint": "abc", "classes": {0: {"phrases": ["good"], "mode": "2x2", "threshold": 0.5, "jev": True,
-                                                 "objects": 5, "tp": 5, "fp": 0}}}
-    project.calibration_yaml.write_text(yaml.safe_dump(old))
-    with pytest.raises(ValueError, match="calibrate"):
-        run.plan(project, config.load_prompts(project))
 
 
 @pytest.mark.parametrize("engine, missing", [("gemini", "gemini"), ("jev", "jev"), ("claude", "agent")])

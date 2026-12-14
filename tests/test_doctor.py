@@ -1,11 +1,9 @@
 import json
 
 import pytest
-import yaml
 from conftest import PROMPTS_YAML, set_engine, square_image
 
-from anno_sam3 import cli, config, doctor
-from anno_sam3.calibrate import fingerprint
+from anno_sam3 import cli, doctor
 from anno_sam3.doctor import Probes
 
 
@@ -41,7 +39,7 @@ def set_engines(p, compile=None, judge=None):
 def test_fresh_project_reports_missing_things_without_crashing(project):
     result = results(project)
     assert result["checkpoint"].status == "fail" and "init" in result["checkpoint"].message
-    assert result["prompts"].status == "warn" and result["samples"].status == "warn"
+    assert result["prompts"].status == "warn"
     assert result["images"].status == "warn" and result["label.md"].status == "ok"
     assert result["data.yaml"].status == "ok" and "2" in result["data.yaml"].message
 
@@ -119,50 +117,12 @@ def test_empty_label_md_fails(project):
     assert status(project, "label.md") == "fail"
 
 
-def test_samples_need_labels(sample_project):
-    assert status(sample_project, "samples") == "ok"
-    for f in sample_project.samples_labels.iterdir():
-        f.unlink()
-    assert status(sample_project, "samples") == "warn"
-
-
-def test_prompts_valid_invalid_and_old_format(sample_project):
-    assert status(sample_project, "prompts") == "ok"
-    sample_project.prompts_yaml.write_text(PROMPTS_YAML.replace("describe:", "jev:"))
-    result = results(sample_project)["prompts"]
+def test_prompts_valid_invalid_and_old_format(project):
+    project.prompts_yaml.write_text(PROMPTS_YAML)
+    assert status(project, "prompts") == "ok"
+    project.prompts_yaml.write_text(PROMPTS_YAML.replace("describe:", "jev:"))
+    result = results(project)["prompts"]
     assert result.status == "fail" and "describe" in result.message
-
-
-def test_stale_calibration_is_a_failure_but_missing_one_is_a_warning(sample_project):
-    data = {"fingerprint": "stale", "judge_id": "none", "classes": {}}
-    assert status(sample_project, "calibration") == "warn"  # none yet
-    sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
-    result = results(sample_project)["calibration"]
-    assert result.status == "fail" and "calibrate" in result.message
-
-
-def test_calibration_for_another_judge_is_a_failure(sample_project):
-    prompts = config.load_prompts(sample_project)
-    data = {"fingerprint": fingerprint(prompts), "judge_id": "none", "classes": {}}
-    sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
-    set_engines(sample_project, judge="agy")
-    result = results(sample_project)["calibration"]
-    assert result.status == "fail" and "calibrate" in result.message
-
-
-def test_current_calibration_is_ok(sample_project):
-    prompts = config.load_prompts(sample_project)
-    data = {"fingerprint": fingerprint(prompts), "judge_id": "none", "classes": {}}
-    sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
-    assert status(sample_project, "calibration") == "ok"
-
-
-def test_old_format_calibration_is_a_failure(sample_project):
-    prompts = config.load_prompts(sample_project)
-    old = {"phrases": ["good"], "mode": "2x2", "threshold": 0.5, "jev": True, "objects": 5, "tp": 5, "fp": 0}
-    data = {"fingerprint": fingerprint(prompts), "judge_id": "none", "classes": {0: old}}
-    sample_project.calibration_yaml.write_text(yaml.safe_dump(data))
-    assert status(sample_project, "calibration") == "fail"
 
 
 def test_images_counted(project):
@@ -173,7 +133,7 @@ def test_images_counted(project):
 def test_one_broken_check_does_not_stop_the_rest(project):
     project.data_yaml.write_text("{{{")
     result = results(project)
-    assert result["data.yaml"].status == "fail" and "prompts" in result and "calibration" in result
+    assert result["data.yaml"].status == "fail" and "prompts" in result
 
 
 def test_a_probe_that_raises_is_reported_not_raised(project):

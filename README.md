@@ -1,7 +1,7 @@
 # anno-sam3
 
 Automatic object-detection labeling (YOLO format) with SAM3 running locally, driven by text. Moving to a new task only
-needs a new `label.md`, `datasets/data.yaml` and a few sample images. Optionally, a **judge** (Jev, Gemini Decision or an
+needs a new `label.md` and `datasets/data.yaml`. Optionally, a **judge** (Jev, Gemini Decision or an
 agent CLI) reviews every box SAM3 finds.
 
 ## Install
@@ -31,8 +31,8 @@ anno-sam3 doctor
 Then:
 1. Write `label.md`, set the classes in `datasets/data.yaml`, and put the images in `datasets/images/`.
 2. Run `anno-sam3 compile`.
-3. Put 20–30 hand-labeled images (YOLO format) in `samples/images/` and `samples/labels/`.
-4. Run `anno-sam3 calibrate`, then `anno-sam3 preview 10`, then `anno-sam3 run`.
+3. Check the boxes with `anno-sam3 preview 10`, adjusting `--threshold` until they look right.
+4. Run `anno-sam3 run --threshold T` with the value you chose.
 
 All commands run inside the project folder.
 
@@ -54,14 +54,19 @@ API keys are never taken as command-line arguments. Put them in `.env` or in the
 | Command | What it does |
 |---|---|
 | `anno-sam3 init [--compile E] [--judge E] [--checkpoint PATH] [--no-input]` | Creates folders and template files and asks for engines, key and checkpoint. Adds `.env` and `work/` to `.gitignore` |
-| `anno-sam3 doctor [--online]` | Checks the GPU, checkpoint, config, agent CLIs, keys, `label.md`, `data.yaml`, images, samples, `prompts.yaml` and `calibration.yaml`. Exits 1 on any failure and never prints a key. Offline by default; `--online` also makes one tiny call to the chosen judge and agent |
+| `anno-sam3 doctor [--online]` | Checks the GPU, checkpoint, config, agent CLIs, keys, `label.md`, `data.yaml`, images and `prompts.yaml`. Exits 1 on any failure and never prints a key. Offline by default; `--online` also makes one tiny call to the chosen judge and agent |
 | `anno-sam3 compile [--force]` | One agent call: `label.md` and the class names → `prompts.yaml` |
-| `anno-sam3 calibrate` | Runs on the sample images, picks settings per class, writes `calibration.yaml` and prints a report |
-| `anno-sam3 preview N` | Runs the first N images and draws boxes to `work/preview/`; writes no labels |
-| `anno-sam3 run` | Labels every image that has no label file yet |
+| `anno-sam3 preview N [--threshold T]` | Runs the first N images and draws boxes with their scores to `work/preview/`; writes no labels |
+| `anno-sam3 run [--threshold T]` | Labels every image that has no label file yet |
 
-A sample image with no objects needs an **empty** label file. A sample image without a label file is skipped. If `doctor`
-reports no labeled samples, `calibrate` fails. `preview` and `run` still work with the default settings.
+## Threshold
+
+You choose the threshold; the default is **0.4**. Boxes scoring below it are dropped. Lower it when objects are missed, raise it
+when there are too many false boxes. When labels will be reviewed by hand, deleting a false box is usually quicker than drawing
+a missed one, so err on the low side.
+
+SAM3 boxes and judge answers are cached, so running `preview` again with another threshold is fast and costs no new judge
+tokens. `run` never overwrites a label file, so to relabel with a new threshold, delete the label files first.
 
 ## Choosing engines
 
@@ -72,7 +77,7 @@ reports no labeled samples, `calibrate` fails. `preview` and `run` still work wi
 | `compile.engine` | `claude` (default), `codex`, `agy` | An agent CLI you are already logged into; command lines are in `compile.commands` |
 | `judge.engine` | `none` (default), `jev`, `gemini`, `claude`, `codex`, `agy` | Box judge. `none` sends no image out and costs no tokens while labeling |
 
-| `judge.engine` | How it works | Needs | Status |
+| `judge.engine` | How it works | Needs | Measured |
 |---|---|---|---|
 | `none` | SAM3 only | nothing | AUC 0.922 |
 | `jev` | 8 crops per request through `typesafe-sdk` | `TYPESAFE_API_KEY` | AUC 0.947 (blended) |
@@ -88,12 +93,12 @@ Before trusting `agy` or `codex`, run `doctor --online` and `preview 3`.
   broken reply is never counted as score 0.
 
 **How the scores combine:**
-- **Final score:** 0.5 × SAM3 score + 0.5 × the judge's score for the class.
-- **Which boxes go to the judge:** only boxes with a SAM3 score ≥ 0.3.
-- **What `calibrate` decides:** the threshold, and whether to use the judge for each class. The judge is used for a class only
-  when it raises F1 by at least 0.02.
-- **Changing the judge:** if you turn the judge on or off, or change its engine or model, after calibrating, `run` and
-  `preview` refuse and ask you to run `calibrate` again. `doctor` reports the same.
+- **Without a judge:** the threshold applies to the SAM3 score.
+- **With a judge:** only boxes with a SAM3 score ≥ 0.3 are sent to it. The threshold applies to
+  0.5 × SAM3 score + 0.5 × the judge's score for the class.
+- **All classes:** a chosen judge reviews every labeled class.
+
+SAM3 always runs every phrase of a class on the whole image and on 2x2 tiles.
 
 **Cost of Gemini Decision:** about 1,400 input tokens per box. At the published price of about $0.10 per million input tokens
 (output is free), 1,000 images with about 15 boxes each cost about $2. On the free tier the rate limit, not the price, is
@@ -117,7 +122,6 @@ variables always win over `.env`.
 | `config.json` | Engines for `compile` and the judge, agent command lines, SAM3 device |
 | `.env` | Machine-specific settings and API keys (not committed) |
 | `prompts.yaml` | Made by `compile`, editable by hand. Each class has `sam3` (phrases for SAM3) and `describe` (description for the judge) |
-| `calibration.yaml` | Made by `calibrate`. After editing `prompts.yaml` (including `describe`, `other` and `ignore_classes`), run `calibrate` again. Classes that no setting could find are listed under `weak` and run with defaults |
 | `datasets/labels/*.txt` | Labeled images. Never overwritten; delete a file to label that image again |
 | `work/cache/` | Raw SAM3 boxes and judge answers per image. Safe to delete, but a paid judge will charge again |
 | `work/errors/` | Images that failed during `run`. They are retried on the next run |
@@ -125,8 +129,6 @@ variables always win over `.env`.
 **Resuming:**
 - **Stopped `run`:** running it again carries on where it stopped.
 - **Rate-limited judge:** batches that already finished stay in the cache.
-
-Without `calibration.yaml`, `preview` and `run` use every phrase, 2x2 tiling, threshold 0.5 and no judge.
 
 ### Projects made with an earlier version
 
@@ -138,15 +140,13 @@ to change:
   - **Judge section:** the `jev` section becomes a `judge` section. Running `anno-sam3 init` again adds the new section,
     drops the old one and keeps the rest.
   - **Checkpoint:** the `checkpoint` key under `sam3` is no longer read. Use `SAM3_CHECKPOINT` instead.
-- **`calibration.yaml`:** cannot be fixed by hand; run `anno-sam3 calibrate` again. The file records the judge it was made with
-  and a fingerprint of `prompts.yaml`, so renaming keys is not enough.
+- **`calibration.yaml` and `samples/`:** no longer used. You can delete them.
 
 ## Data sent off the machine
 
 - **`compile`:** the text of `label.md` and the class names, through the chosen agent CLI. No images; the agent runs in an
   empty folder.
-- **`jev`, `gemini`:** a crop of the image around each candidate box (with a red frame) and the class descriptions. Sample
-  images are sent too during `calibrate`.
+- **`jev`, `gemini`:** a crop of the image around each candidate box (with a red frame) and the class descriptions.
 - **`claude`, `codex`, `agy` as judge:** the sheet of crops and the whole of `label.md`, sent to that agent's service.
 - **`none` and SAM3:** nothing. SAM3 runs entirely on your machine.
 - **`doctor --online`:** a blank 64 px image and one short question.
@@ -160,15 +160,10 @@ to change:
 
 ## About the numbers
 
-- **Optimistic:** the numbers `calibrate` prints are picked on the sample images themselves. They are not a guaranteed
-  accuracy.
-- **Small classes:** with fewer than 10 sample objects the numbers are unreliable.
-- **Weak classes:** a class with recall < 0.5 should be labeled by hand.
-- **Review:** always check the labels in a review tool before using them.
+Always check the labels in a review tool before using them.
 
-Baseline on a pothole dataset (one class, 75 test images, 235 boxes, AUC of ranking true boxes above false ones):
-- **AUC:** SAM3 alone 0.922, blended with Jev 0.947, with `claude` 0.969, with Gemini 0.978.
-- **Caveats:**
-  - The cut-off for the blended score was not chosen fairly on sample images.
-  - `codex` and `agy` have no measurement.
-  - These are numbers from one task on one image set.
+Measured on a pothole dataset (one class, 75 test images, 235 boxes; AUC of ranking true boxes above false ones): SAM3 alone
+0.922, blended with Jev 0.947, with `claude` 0.969, with Gemini 0.978.
+- **One task, one image set:** other classes and images may behave differently.
+- **Not about the threshold:** AUC measures ranking only, so it does not say which threshold to use.
+- **Not measured:** `codex` and `agy`.

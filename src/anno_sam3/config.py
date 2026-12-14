@@ -21,10 +21,7 @@ class Project:
         self.data_yaml = self.root / "datasets/data.yaml"
         self.label_md = self.root / "label.md"
         self.prompts_yaml = self.root / "prompts.yaml"
-        self.calibration_yaml = self.root / "calibration.yaml"
         self.config_path = self.root / "config.json"
-        self.samples_images = self.root / "samples/images"
-        self.samples_labels = self.root / "samples/labels"
         self.cache = self.root / "work/cache"
         self.errors = self.root / "work/errors"
         self.preview = self.root / "work/preview"
@@ -46,7 +43,7 @@ def template(name: str) -> str:
 def init(root: Path) -> tuple[list[str], list[str]]:
     """Create the folders and the missing files; return (created, kept) file names."""
     p = Project(root)
-    folders = (p.images, p.labels, p.samples_images, p.samples_labels, p.root / "models", p.cache, p.errors, p.preview)
+    folders = (p.images, p.labels, p.root / "models", p.cache, p.errors, p.preview)
     for folder in folders:
         folder.mkdir(parents=True, exist_ok=True)
     created, kept = [], []

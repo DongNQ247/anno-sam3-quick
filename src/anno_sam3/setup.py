@@ -1,5 +1,6 @@
 """`init`: create the project files, then ask for the engines, the API key and the SAM3 checkpoint."""
 
+import copy
 import getpass
 import json
 import os
@@ -13,21 +14,51 @@ COMPILE_ENGINES = ("claude", "codex", "agy")
 IGNORED = (".env", "work/")
 
 
+def _fill(cfg: dict, template: dict) -> bool:
+    """Add keys missing from `cfg` recursively from `template`; return whether anything changed."""
+    changed = False
+    for key, value in template.items():
+        if isinstance(value, dict):
+            if not isinstance(cfg.get(key), dict):
+                cfg[key], changed = copy.deepcopy(value), True
+            elif _fill(cfg[key], value):
+                changed = True
+        elif key not in cfg:
+            cfg[key], changed = copy.deepcopy(value), True
+    return changed
+
+
 def _choose(
-    label: str, flag: str | None, current: str, options: tuple[str, ...], interactive: bool, ask, say
+    label: str,
+    flag: str | None,
+    current: str,
+    options: tuple[str, ...],
+    interactive: bool,
+    ask,
+    say,
+    current_ok: bool = True,
 ) -> str:
     if flag is not None:
         if flag not in options:
             raise ValueError(f"invalid {label} '{flag}': choose one of {', '.join(options)}")
         return flag
-    while interactive:
-        answer = ask(f"{label} ({'/'.join(options)}) [{current}]: ").strip()
+    if not interactive:
+        if not current_ok:
+            raise ValueError(f"invalid {label} '{current}' in config.json: choose one of {', '.join(options)}")
+        return current
+    if not current_ok:
+        say(f"invalid {label} '{current}' in config.json: choose one of {', '.join(options)}")
+    while True:
+        shown = f" [{current}]" if current_ok else ""
+        answer = ask(f"{label} ({'/'.join(options)}){shown}: ").strip()
         if not answer:
-            return current
+            if current_ok:
+                return current
+            say(f"please choose one of {', '.join(options)}")
+            continue
         if answer in options:
             return answer
         say(f"invalid choice '{answer}': choose one of {', '.join(options)}")
-    return current
 
 
 def _exists(root: Path, value: str) -> bool:
@@ -92,20 +123,20 @@ def run_init(
     cfg = json.loads(path.read_text(encoding="utf-8"))
     template = json.loads(config.template("config.json"))
     saved = env.read(root)
-    changed = False
-    for section in ("compile", "judge"):  # a project made before these sections existed gets the template's
-        if not isinstance(cfg.get(section), dict):
-            cfg[section], changed = template[section], True
-        for key, value in template[section].items():  # and a hand-written one gets the parts it lacks
-            if key not in cfg[section]:
-                cfg[section][key], changed = value, True
+    changed = _fill(cfg, {s: template[s] for s in ("sam3", "compile", "judge")})
     if "jev" in cfg:
         del cfg["jev"]
         changed = True
 
-    compile_now = _choose("Agent for compile", compile_engine, cfg["compile"].get("engine", "claude"),
-                          COMPILE_ENGINES, interactive, ask, say)
-    judge_now = _choose("Box judge", judge_engine, cfg["judge"].get("engine", "none"), ENGINES, interactive, ask, say)
+    compile_saved = cfg["compile"].get("engine", "claude")
+    compile_ok = compile_saved in COMPILE_ENGINES or compile_saved in cfg["compile"]["commands"]
+    compile_now = _choose(
+        "Agent for compile", compile_engine, compile_saved, COMPILE_ENGINES, interactive, ask, say, compile_ok
+    )
+    judge_saved = cfg["judge"].get("engine", "none")
+    judge_now = _choose(
+        "Box judge", judge_engine, judge_saved, ENGINES, interactive, ask, say, judge_saved in ENGINES
+    )
     if cfg["compile"].get("engine") != compile_now or cfg["judge"].get("engine") != judge_now:
         cfg["compile"]["engine"], cfg["judge"]["engine"], changed = compile_now, judge_now, True
     if changed:

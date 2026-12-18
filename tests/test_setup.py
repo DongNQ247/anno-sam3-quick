@@ -213,3 +213,51 @@ def test_cli_init_unknown_engine_is_an_error_message(tmp_path, monkeypatch, caps
     monkeypatch.chdir(tmp_path)
     assert cli.main(["init", "--judge", "gpt", "--no-input"]) == 1
     assert "gpt" in capsys.readouterr().err
+
+
+def test_init_fills_nested_keys_without_overwriting(tmp_path):
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "compile": {"engine": "codex"},
+                "sam3": None,
+                "judge": {"engine": "gemini", "gemini": {"model": "mine"}, "jev": None},
+            }
+        )
+    )
+    setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    cfg = config_of(tmp_path)
+    assert cfg["judge"]["gemini"]["model"] == "mine" and cfg["judge"]["gemini"]["key_env"] == "GEMINI_API_KEY"
+    assert cfg["judge"]["jev"]["model"] and cfg["sam3"]["device"] == "cuda"
+
+
+@pytest.mark.parametrize("section", ["compile", "judge"])
+def test_bad_saved_engine_no_input_is_an_error_and_changes_nothing(tmp_path, section):
+    first_run(tmp_path)
+    cfg = config_of(tmp_path)
+    cfg[section]["engine"] = "gpt"
+    text = json.dumps(cfg)
+    (tmp_path / "config.json").write_text(text)
+    with pytest.raises(ValueError, match="gpt"):
+        setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    assert (tmp_path / "config.json").read_text() == text
+
+
+def test_bad_saved_engine_is_asked_until_replaced(tmp_path):
+    first_run(tmp_path)
+    cfg = config_of(tmp_path)
+    cfg["judge"]["engine"] = "gpt"
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    said, answers = [], iter(["", "", "none", ""])
+    setup.run_init(tmp_path, None, None, None, True, ask=lambda q: next(answers), secret=boom, say=said.append)
+    assert config_of(tmp_path)["judge"]["engine"] == "none" and any("gpt" in str(m) for m in said)
+
+
+def test_hand_added_compile_engine_is_kept(tmp_path):
+    first_run(tmp_path)
+    cfg = config_of(tmp_path)
+    cfg["compile"]["engine"] = "mine"
+    cfg["compile"]["commands"]["mine"] = ["mine", "{prompt}"]
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    assert config_of(tmp_path)["compile"]["engine"] == "mine"

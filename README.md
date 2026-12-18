@@ -73,7 +73,7 @@ Các lệnh chạy bên trong thư mục dự án.
 
 `init` hỏi lần lượt từng câu. Câu hỏi về API key chỉ xuất hiện khi chọn Jev hoặc Gemini, và key được ẩn khi nhập.
 
-- Chạy lại `init`: giá trị hiện tại là mặc định, nhấn Enter để giữ. Key không bao giờ được in ra.
+- Chạy lại `init`: giá trị hiện tại là mặc định, nhấn Enter để giữ; nếu engine đã lưu không tồn tại, `init` không giữ lại mà hỏi lại (hoặc báo lỗi khi dùng `--no-input`). Key không bao giờ được in ra.
 - Đường dẫn checkpoint: phải trỏ tới một file đang tồn tại.
 - Các thiết lập khác được giữ nguyên: phần còn lại của `config.json`, gồm cả `compile.commands` đã chỉnh sửa thủ công,
   và `.env`.

@@ -133,11 +133,6 @@ def checkpoint_path(p: Project) -> Path:
     return p.root / Path(value).expanduser()  # an absolute path replaces the root
 
 
-def compile_config(p: Project) -> dict:
-    """The `compile` section of config.json; a project made before it existed gets the template's."""
-    return p.config.get("compile") or json.loads(template("config.json"))["compile"]
-
-
 REQUIRED_JUDGE_KEYS = {
     "jev": ("model", "key_env", "timeout", "retries"),
     "gemini": ("model", "key_env", "timeout", "retries"),
@@ -145,6 +140,27 @@ REQUIRED_JUDGE_KEYS = {
 }
 AGENT_ENGINES = ("claude", "codex", "agy")
 FIX = "add it as in the template (templates/config.json) or run anno-sam3 init again"
+
+
+def _require_section(section, name: str, keys: tuple[str, ...], note: str = "") -> dict:
+    if not isinstance(section, dict):
+        raise ValueError(f"config.json is missing {name}{note}: {FIX}")
+    for key in keys:
+        if key not in section:
+            raise ValueError(f"config.json is missing {name}.{key}: {FIX}")
+    return section
+
+
+def sam3_config(p: Project) -> dict:
+    """The `sam3` section of config.json, checked for its required keys."""
+    return _require_section(p.config.get("sam3"), "sam3", ("device",))
+
+
+def compile_config(p: Project) -> dict:
+    """The `compile` section of config.json; a project made before it existed gets the template's."""
+    if "compile" not in p.config:
+        return json.loads(template("config.json"))["compile"]
+    return _require_section(p.config["compile"], "compile", ("engine", "timeout", "retries", "commands"))
 
 
 def judge_config(p: Project) -> dict:
@@ -163,9 +179,5 @@ def judge_config(p: Project) -> dict:
     part = engine if engine in ("jev", "gemini") else "agent" if engine in AGENT_ENGINES else None
     if part is None:
         return section  # `none`, or an engine name that judge.make explains
-    if not isinstance(section.get(part), dict):
-        raise ValueError(f"config.json is missing judge.{part} (judge.engine is '{engine}'): {FIX}")
-    for key in REQUIRED_JUDGE_KEYS[part]:
-        if key not in section[part]:
-            raise ValueError(f"config.json is missing judge.{part}.{key}: {FIX}")
+    _require_section(section.get(part), f"judge.{part}", REQUIRED_JUDGE_KEYS[part], f" (judge.engine is '{engine}')")
     return section

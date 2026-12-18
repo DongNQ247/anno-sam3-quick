@@ -55,3 +55,23 @@ def test_cli_shows_no_traceback_for_incomplete_config(project, monkeypatch, caps
     assert cli.main(["preview", "1"]) == 1
     err = capsys.readouterr().err
     assert "judge.gemini" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("key", ["engine", "timeout", "retries", "commands"])
+def test_compile_section_missing_a_key_names_it(project, key):
+    cfg = json.loads(project.config_path.read_text())
+    del cfg["compile"][key]
+    project.config_path.write_text(json.dumps(cfg))
+    project.__dict__.pop("config", None)
+    with pytest.raises(ValueError, match=f"compile.{key}.*init"):
+        config.compile_config(project)
+
+
+@pytest.mark.parametrize("sam3", [{}, None, "cuda"])
+def test_bad_sam3_section_is_explained(project, sam3):
+    cfg = json.loads(project.config_path.read_text())
+    cfg["sam3"] = sam3
+    project.config_path.write_text(json.dumps(cfg))
+    project.__dict__.pop("config", None)
+    with pytest.raises(ValueError, match="sam3"):
+        config.sam3_config(project)

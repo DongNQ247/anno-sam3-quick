@@ -171,3 +171,19 @@ def test_incomplete_judge_section_is_reported_by_the_config_check(project):
     project.__dict__.pop("config", None)
     result = results(project)["config"]
     assert result.status == "fail" and "judge.gemini" in result.message and "init" in result.message
+
+
+@pytest.mark.parametrize(
+    "section, value, named",
+    [
+        ("sam3", {}, "sam3.device"),
+        ("compile", {"engine": "codex"}, "compile.timeout"),
+    ],
+)
+def test_config_check_fails_on_what_a_command_would_fail_on(project, section, value, named):
+    cfg = json.loads(project.config_path.read_text())
+    cfg[section] = value
+    project.config_path.write_text(json.dumps(cfg))
+    project.__dict__.pop("config", None)
+    result = results(project)["config"]
+    assert result.status == "fail" and named in result.message

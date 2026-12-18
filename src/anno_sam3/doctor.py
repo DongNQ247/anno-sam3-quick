@@ -98,6 +98,7 @@ def _config(p, probes):
         return "fail", (
             "config.json has the old jev section: replace it with judge as in the template, or run anno-sam3 init again"
         )
+    config.sam3_config(p)
     compile_engine, judge_engine = _engines(p)  # judge_config explains a project that has no judge section
     if compile_engine not in judge.AGENTS:
         return "fail", f"invalid compile.engine '{compile_engine}', choose one of {', '.join(judge.AGENTS)}"

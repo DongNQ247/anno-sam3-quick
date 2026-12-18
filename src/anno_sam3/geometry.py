@@ -3,8 +3,8 @@
 Box = tuple[float, float, float, float]  # x1, y1, x2, y2 in pixels
 Det = tuple[float, Box]  # score, box
 
-# passes of each mode as (columns, rows); the tiled modes also see the whole image
-MODES = {"full": [(1, 1)], "2x2": [(1, 1), (2, 2)], "3x2": [(1, 1), (3, 2)]}
+# passes as (columns, rows): the whole image plus 2x2 overlapping tiles
+LAYOUTS = [(1, 1), (2, 2)]
 OVERLAP = 0.2
 
 

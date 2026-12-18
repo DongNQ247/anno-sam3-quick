@@ -1,11 +1,11 @@
-from anno_sam3.geometry import MODES, cross_class, iou, is_cut, merge, tiles
+from anno_sam3.geometry import LAYOUTS, cross_class, iou, is_cut, merge, tiles
 
 
 def test_tiles_cover_and_overlap():
     t = tiles(1000, 500, 2, 2)
     assert t[0] == (0, 0, 556, 278) and t[-1] == (444, 222, 1000, 500)
     assert tiles(1000, 500, 1, 1) == [(0, 0, 1000, 500)]
-    assert all((1, 1) in layouts for layouts in MODES.values())
+    assert (1, 1) in LAYOUTS and (2, 2) in LAYOUTS
 
 
 def test_cut_only_on_inner_edges():

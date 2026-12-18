@@ -13,7 +13,6 @@ from anno_sam3.geometry import Det, cross_class, merge
 from anno_sam3.judge import JUDGE_FLOOR, JudgeError, JudgeFatal
 
 THRESHOLD = 0.4
-MODE = "2x2"
 MAX_JUDGE_FAILURES = 3
 
 
@@ -55,10 +54,10 @@ def labeled(prompts: Prompts) -> dict[int, ClassPrompt]:
 
 def detect_image(p: Project, sam, judge, path: Path, prompts: Prompts, threshold: float) -> list[tuple[int, Det]]:
     classes = labeled(prompts)
-    boxes = raw(p, sam, path, {MODE}, {phrase for c in classes.values() for phrase in c.sam3})
+    boxes = raw(p, sam, path, {phrase for c in classes.values() for phrase in c.sam3})
     found: list[tuple[int, Det]] = []
     for i, c in classes.items():
-        dets = merge([d for phrase in c.sam3 for d in boxes[MODE][phrase]])
+        dets = merge([d for phrase in c.sam3 for d in boxes[phrase]])
         if judge is not None:
             dets = [d for d in dets if d[0] >= JUDGE_FLOOR]
             answers = judge.ask(p, path, [box for _, box in dets]) if dets else []

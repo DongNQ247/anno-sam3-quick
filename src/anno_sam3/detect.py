@@ -6,7 +6,7 @@ from PIL import Image, ImageOps
 
 from anno_sam3.cache import cache_file, read_cache, stamp, write_cache
 from anno_sam3.config import Project
-from anno_sam3.geometry import MODES, Det, is_cut, tiles
+from anno_sam3.geometry import LAYOUTS, Det, is_cut, tiles
 
 FLOOR = 0.1
 
@@ -70,17 +70,11 @@ def _cache(p: Project, sam, path: Path) -> tuple[Path, list, dict]:
     return file, key, read_cache(file, key)
 
 
-def fresh(p: Project, sam, path: Path) -> bool:
-    """True when nothing of this image is cached yet."""
-    return not _cache(p, sam, path)[2]
-
-
-def raw(p: Project, sam, path: Path, modes: set[str], phrases: set[str]) -> dict[str, dict[str, list[Det]]]:
-    """raw[mode][phrase]: boxes in image pixels, cut boxes removed, duplicates kept."""
+def raw(p: Project, sam, path: Path, phrases: set[str]) -> dict[str, list[Det]]:
+    """raw[phrase]: boxes in image pixels across whole image and 2x2 tiles, cut boxes removed, duplicates kept."""
     file, key, entries = _cache(p, sam, path)
-    layouts = {layout for mode in modes for layout in MODES[mode]}
     image = None
-    for cols, rows in sorted(layouts):
+    for cols, rows in LAYOUTS:
         done = entries.setdefault(f"{cols}x{rows}", {})
         missing = sorted(set(phrases) - set(done))
         if not missing:
@@ -98,11 +92,6 @@ def raw(p: Project, sam, path: Path, modes: set[str], phrases: set[str]) -> dict
         done.update(found)
         write_cache(file, key, entries)
     return {
-        mode: {
-            phrase: [
-                (score, tuple(box)) for cols, rows in MODES[mode] for score, box in entries[f"{cols}x{rows}"][phrase]
-            ]
-            for phrase in phrases
-        }
-        for mode in modes
+        phrase: [(score, tuple(box)) for cols, rows in LAYOUTS for score, box in entries[f"{cols}x{rows}"][phrase]]
+        for phrase in phrases
     }

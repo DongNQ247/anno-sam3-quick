@@ -1,10 +1,8 @@
 """SAM3 on the whole image and its tiles, with the raw boxes cached per image."""
 
-import os
-import struct
 from pathlib import Path
 
-from PIL import Image, ImageOps, PngImagePlugin
+from PIL import Image, ImageOps
 
 from anno_sam3.cache import cache_file, read_cache, stamp, write_cache
 from anno_sam3.config import Project
@@ -58,41 +56,11 @@ def load_image(path: Path) -> Image.Image:
         return ImageOps.exif_transpose(source).convert("RGB")
 
 
-_PNG_META_CHUNKS = {b"eXIf", b"tEXt", b"zTXt", b"iTXt"}
-
-
-def _png_metadata(path: Path) -> dict:
-    """Read PNG metadata chunks (before and after IDAT) via Pillow's PngStream without decoding pixels."""
-    with path.open("rb") as f:
-        if f.read(8) != b"\x89PNG\r\n\x1a\n":
-            return {}
-        stream = PngImagePlugin.PngStream(f)
-        while header := f.read(8):
-            if len(header) < 8:
-                break
-            length, cid = struct.unpack(">I4s", header)
-            if cid in _PNG_META_CHUNKS:
-                try:
-                    stream.call(cid, f.tell(), length)
-                except UnicodeDecodeError:
-                    break
-                f.seek(4, os.SEEK_CUR)
-            elif cid == b"IEND":
-                break
-            else:
-                f.seek(length + 4, os.SEEK_CUR)
-        return stream.im_info
-
-
 def image_size(path: Path) -> tuple[int, int]:
-    """Image (width, height) after EXIF/XMP orientation, without decoding the pixels."""
+    """Image (width, height) after EXIF/XMP orientation (header-only for JPEG/WebP/BMP; Pillow may decode PNG)."""
     with Image.open(path) as source:
         w, h = source.size
-        if source.format == "PNG":
-            source.info.update(_png_metadata(path))
-            orientation = Image.Image.getexif(source).get(274)
-        else:
-            orientation = source.getexif().get(274)
+        orientation = source.getexif().get(274)
     return (h, w) if orientation in (5, 6, 7, 8) else (w, h)
 
 

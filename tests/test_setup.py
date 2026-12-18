@@ -261,3 +261,25 @@ def test_hand_added_compile_engine_is_kept(tmp_path):
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
     assert config_of(tmp_path)["compile"]["engine"] == "mine"
+
+
+@pytest.mark.parametrize("text", ["[]", "null", '"x"', "123"])
+def test_cli_init_non_object_config_is_one_line_error_and_leaves_file(tmp_path, monkeypatch, capsys, text):
+    (tmp_path / "config.json").write_text(text)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["init", "--no-input"]) == 1
+    err = capsys.readouterr().err
+    assert err.strip() == "error: cannot read config.json: expected a JSON object"
+    assert (tmp_path / "config.json").read_text() == text
+
+
+@pytest.mark.parametrize("section", ["compile", "judge"])
+def test_non_string_saved_engine_no_input_is_value_error_not_type_error(tmp_path, section):
+    first_run(tmp_path)
+    cfg = config_of(tmp_path)
+    cfg[section]["engine"] = []
+    text = json.dumps(cfg)
+    (tmp_path / "config.json").write_text(text)
+    with pytest.raises(ValueError, match="invalid"):
+        setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    assert (tmp_path / "config.json").read_text() == text

@@ -6,7 +6,7 @@ import pytest
 import yaml
 from conftest import PROMPTS_YAML, write_config
 
-from anno_sam3 import cli, config
+from anno_sam3 import cli, config, judge
 from anno_sam3.config import parse_prompts
 
 CLASSES = {0: "pothole", 3: "unsure"}
@@ -70,3 +70,22 @@ def test_bad_sam3_section_is_explained(project, sam3):
     write_config(project, cfg)
     with pytest.raises(ValueError, match="sam3"):
         config.sam3_config(project)
+
+
+@pytest.mark.parametrize("bad_engine", [[], {}, 123])
+def test_non_string_judge_engine_is_value_error_not_type_error(project, prompts, bad_engine):
+    cfg = json.loads(project.config_path.read_text())
+    cfg["judge"]["engine"] = bad_engine
+    write_config(project, cfg)
+    assert config.judge_config(project)["engine"] == bad_engine
+    with pytest.raises(ValueError, match="judge.engine"):
+        judge.make(project, prompts)
+
+
+@pytest.mark.parametrize("value", [None, {}])
+def test_null_or_empty_compile_section_uses_template(project, value):
+    cfg = json.loads(project.config_path.read_text())
+    cfg["compile"] = value
+    write_config(project, cfg)
+    loaded = config.compile_config(project)
+    assert loaded["engine"] == "claude" and "commands" in loaded

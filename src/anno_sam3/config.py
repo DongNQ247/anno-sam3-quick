@@ -35,10 +35,10 @@ class Project:
 
     @cached_property
     def classes(self) -> dict[int, str]:
-        text = self.data_yaml.read_text(encoding="utf-8")
         try:
+            text = self.data_yaml.read_text(encoding="utf-8")
             data = yaml.safe_load(text)
-        except yaml.YAMLError as e:
+        except (UnicodeDecodeError, yaml.YAMLError) as e:
             reason = " ".join(str(e).split())
             raise ValueError(f"cannot read datasets/data.yaml: {reason}") from None
         if not isinstance(data, dict) or "names" not in data:
@@ -159,9 +159,10 @@ def sam3_config(p: Project) -> dict:
 
 def compile_config(p: Project) -> dict:
     """The `compile` section of config.json; a project made before it existed gets the template's."""
-    if "compile" not in p.config:
+    section = p.config.get("compile")
+    if section is None or section == {}:
         return json.loads(template("config.json"))["compile"]
-    return _require_section(p.config["compile"], "compile", ("engine", "timeout", "retries", "commands"))
+    return _require_section(section, "compile", ("engine", "timeout", "retries", "commands"))
 
 
 def judge_config(p: Project) -> dict:
@@ -177,8 +178,8 @@ def judge_config(p: Project) -> dict:
     if not isinstance(section, dict) or "engine" not in section:
         raise ValueError(f"config.json is missing judge.engine: {FIX}")
     engine = section["engine"]
-    if engine in HTTP_JUDGES:
+    if isinstance(engine, str) and engine in HTTP_JUDGES:
         _require_section(section.get(engine), f"judge.{engine}", HTTP_JUDGES[engine], f" (judge.engine is '{engine}')")
-    elif engine in AGENT_ENGINES:
+    elif isinstance(engine, str) and engine in AGENT_ENGINES:
         _require_section(section.get("agent"), "judge.agent", AGENT_KEYS, f" (judge.engine is '{engine}')")
     return section

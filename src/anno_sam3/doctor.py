@@ -74,6 +74,8 @@ def _engines(p: Project) -> tuple[str, str]:
 
 
 def _command(cfg: dict, engine: str) -> str:
+    if not isinstance(engine, str):
+        return str(engine)
     return cfg.get("commands", {}).get(engine, [engine])[0]
 
 
@@ -117,7 +119,7 @@ def _compile_cli(p, probes):
 
 def _judge_key(p, probes):
     engine = config.judge_config(p)["engine"]
-    if engine not in config.HTTP_JUDGES:
+    if not isinstance(engine, str) or engine not in config.HTTP_JUDGES:
         return "ok", "the chosen judge needs no key"
     name = config.judge_config(p)[engine]["key_env"]
     if os.environ.get(name):

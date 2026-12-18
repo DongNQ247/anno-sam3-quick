@@ -70,3 +70,10 @@ def test_written_files_get_normal_permissions_without_mktemp(tmp_path, monkeypat
     assert files.write_new(tmp_path / "b", "x")
     assert {(tmp_path / n).stat().st_mode for n in ("a", "b")} == {(tmp_path / "plain").stat().st_mode}
     assert sorted(f.name for f in tmp_path.iterdir()) == ["a", "b", "plain"]
+
+
+def test_bad_encoding_data_yaml_names_the_file(project):
+    project.data_yaml.write_bytes("names: [pothole]\n".encode("utf-16"))
+    with pytest.raises(ValueError, match="cannot read datasets/data.yaml") as e:
+        _ = project.classes
+    assert "\n" not in str(e.value)

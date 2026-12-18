@@ -118,7 +118,7 @@ def run_init(
     for name in kept:
         say(f"kept {name}")
     path = root / "config.json"
-    cfg = json.loads(path.read_text(encoding="utf-8"))
+    cfg = config.Project(root).config
     template = json.loads(config.template("config.json"))
     saved = env.read(root)
     changed = _fill(cfg, {s: template[s] for s in ("sam3", "compile", "judge")})
@@ -127,7 +127,9 @@ def run_init(
         changed = True
 
     compile_saved = cfg["compile"].get("engine", "claude")
-    compile_ok = compile_saved in config.AGENT_ENGINES or compile_saved in cfg["compile"]["commands"]
+    compile_ok = isinstance(compile_saved, str) and (
+        compile_saved in config.AGENT_ENGINES or compile_saved in cfg["compile"]["commands"]
+    )
     compile_now = _choose(
         "Agent for compile", compile_engine, compile_saved, config.AGENT_ENGINES, interactive, ask, say, compile_ok
     )
@@ -140,7 +142,7 @@ def run_init(
         interactive,
         ask,
         say,
-        judge_saved in config.JUDGE_ENGINES,
+        isinstance(judge_saved, str) and judge_saved in config.JUDGE_ENGINES,
     )
     if cfg["compile"].get("engine") != compile_now or cfg["judge"].get("engine") != judge_now:
         cfg["compile"]["engine"], cfg["judge"]["engine"], changed = compile_now, judge_now, True

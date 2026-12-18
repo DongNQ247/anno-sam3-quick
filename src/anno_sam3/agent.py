@@ -20,7 +20,7 @@ def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section:
 
     `{image}` in the command becomes the name of the first image; `{prompt}` becomes `prompt`."""
     engine = cfg["engine"]
-    if engine not in cfg["commands"]:
+    if not isinstance(engine, str) or engine not in cfg["commands"]:
         engine_key, commands_key = (
             ("judge.engine", "judge.agent.commands") if section == "judge" else ("compile.engine", "compile.commands")
         )

@@ -4,7 +4,7 @@ import zlib
 
 import pytest
 from conftest import FakeSam
-from PIL import Image, PngImagePlugin
+from PIL import Image, JpegImagePlugin, PngImagePlugin, WebPImagePlugin
 
 from anno_sam3.cache import cache_file, stamp, write_cache
 from anno_sam3.detect import Sam3, image_size, load_image, raw
@@ -66,41 +66,76 @@ def test_image_size_matches_load_image(tmp_path, orientation):
     assert image_size(tmp_path / "r.jpg") == load_image(tmp_path / "r.jpg").size
 
 
-def _move_png_exif_after_idat(path):
+def _move_png_chunks_after_idat(path, types):
     raw_bytes = path.read_bytes()
     pos, chunks = 8, []
     while pos < len(raw_bytes):
         length, ctype = struct.unpack(">I4s", raw_bytes[pos : pos + 8])
         chunks.append((ctype, raw_bytes[pos + 8 : pos + 8 + length]))
         pos += 12 + length
-    exif_chunks = [c for c in chunks if c[0] == b"eXIf"]
-    other = [c for c in chunks if c[0] not in (b"eXIf", b"IEND")]
+    moved = [c for c in chunks if c[0] in types]
+    other = [c for c in chunks if c[0] not in types and c[0] != b"IEND"]
     iend = [c for c in chunks if c[0] == b"IEND"]
-    assert exif_chunks
+    assert moved
     packed = b"".join(
         struct.pack(">I4s", len(data), ctype) + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
-        for ctype, data in other + exif_chunks + iend
+        for ctype, data in other + moved + iend
     )
     path.write_bytes(raw_bytes[:8] + packed)
+
+
+def _xmp_orientation(orientation: int) -> str:
+    return (
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        f'<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="{orientation}"/>'
+        "</rdf:RDF></x:xmpmeta>"
+    )
 
 
 def test_image_size_does_not_decode_png_without_exif(tmp_path, monkeypatch):
     path = tmp_path / "plain.png"
     Image.new("RGB", (40, 20)).save(path)
-    monkeypatch.setattr(PngImagePlugin.PngImageFile, "load", lambda self: pytest.fail("decoded PNG pixels"))
-    assert image_size(path) == (40, 20)
-
-
-@pytest.mark.parametrize("orientation", [1, 3, 5, 6, 7, 8])
-@pytest.mark.parametrize("after_idat", [False, True])
-def test_image_size_handles_png_exif_without_decoding(tmp_path, monkeypatch, orientation, after_idat):
-    path = tmp_path / "rot.png"
-    img = Image.new("RGB", (40, 20))
-    exif = img.getexif()
-    exif[274] = orientation
-    img.save(path, exif=exif)
-    if after_idat:
-        _move_png_exif_after_idat(path)
     expected = load_image(path).size
     monkeypatch.setattr(PngImagePlugin.PngImageFile, "load", lambda self: pytest.fail("decoded PNG pixels"))
+    assert image_size(path) == expected
+
+
+@pytest.mark.parametrize("kind", ["exif", "xmp", "xmp_zip", "raw_text", "raw_ztxt"])
+@pytest.mark.parametrize("after_idat", [False, True])
+@pytest.mark.parametrize("orientation", [1, 3, 5, 6, 7, 8])
+def test_image_size_matches_load_image_for_png_metadata_without_decoding(
+    tmp_path, monkeypatch, kind, after_idat, orientation
+):
+    path = tmp_path / "rot.png"
+    img = Image.new("RGB", (40, 20))
+    if kind == "exif":
+        exif = img.getexif()
+        exif[274] = orientation
+        img.save(path, exif=exif)
+    else:
+        info = PngImagePlugin.PngInfo()
+        if kind in ("xmp", "xmp_zip"):
+            info.add_itxt("XML:com.adobe.xmp", _xmp_orientation(orientation), zip=(kind == "xmp_zip"))
+        else:
+            ex = Image.Exif()
+            ex[274] = orientation
+            raw_exif = ex.tobytes()
+            profile = f"\nexif\n{len(raw_exif):8d}\n{raw_exif.hex()}\n"
+            info.add_text("Raw profile type exif", profile, zip=(kind == "raw_ztxt"))
+        img.save(path, pnginfo=info)
+    if after_idat:
+        _move_png_chunks_after_idat(path, {b"eXIf", b"iTXt", b"tEXt", b"zTXt"})
+    expected = load_image(path).size
+    monkeypatch.setattr(PngImagePlugin.PngImageFile, "load", lambda self: pytest.fail("decoded PNG pixels"))
+    assert image_size(path) == expected
+
+
+@pytest.mark.parametrize("fmt, cls", [("JPEG", JpegImagePlugin.JpegImageFile), ("WEBP", WebPImagePlugin.WebPImageFile)])
+@pytest.mark.parametrize("orientation", [1, 3, 5, 6, 7, 8])
+def test_image_size_matches_load_image_for_jpeg_and_webp_xmp(tmp_path, monkeypatch, fmt, cls, orientation):
+    path = tmp_path / f"rot.{fmt.lower()}"
+    Image.new("RGB", (40, 20)).save(path, format=fmt, xmp=_xmp_orientation(orientation).encode())
+    expected = load_image(path).size
+    monkeypatch.setattr(cls, "load", lambda self: pytest.fail(f"decoded {fmt} pixels"))
     assert image_size(path) == expected

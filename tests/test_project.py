@@ -77,3 +77,9 @@ def test_bad_encoding_data_yaml_names_the_file(project):
     with pytest.raises(ValueError, match="cannot read datasets/data.yaml") as e:
         _ = project.classes
     assert "\n" not in str(e.value)
+
+
+def test_long_filename_within_previous_limit_can_be_written(tmp_path):
+    target = tmp_path / ("a" * 235)
+    files.write(target, "ok")
+    assert target.read_text() == "ok"

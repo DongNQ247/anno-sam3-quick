@@ -133,12 +133,13 @@ def checkpoint_path(p: Project) -> Path:
     return p.root / Path(value).expanduser()  # an absolute path replaces the root
 
 
-REQUIRED_JUDGE_KEYS = {
+HTTP_JUDGES = {
     "jev": ("model", "key_env", "timeout", "retries"),
     "gemini": ("model", "key_env", "timeout", "retries"),
-    "agent": ("timeout", "retries", "commands"),
 }
 AGENT_ENGINES = ("claude", "codex", "agy")
+AGENT_KEYS = ("timeout", "retries", "commands")
+JUDGE_ENGINES = ("none", *HTTP_JUDGES, *AGENT_ENGINES)
 FIX = "add it as in the template (templates/config.json) or run anno-sam3 init again"
 
 
@@ -176,8 +177,8 @@ def judge_config(p: Project) -> dict:
     if not isinstance(section, dict) or "engine" not in section:
         raise ValueError(f"config.json is missing judge.engine: {FIX}")
     engine = section["engine"]
-    part = engine if engine in ("jev", "gemini") else "agent" if engine in AGENT_ENGINES else None
-    if part is None:
-        return section  # `none`, or an engine name that judge.make explains
-    _require_section(section.get(part), f"judge.{part}", REQUIRED_JUDGE_KEYS[part], f" (judge.engine is '{engine}')")
+    if engine in HTTP_JUDGES:
+        _require_section(section.get(engine), f"judge.{engine}", HTTP_JUDGES[engine], f" (judge.engine is '{engine}')")
+    elif engine in AGENT_ENGINES:
+        _require_section(section.get("agent"), "judge.agent", AGENT_KEYS, f" (judge.engine is '{engine}')")
     return section

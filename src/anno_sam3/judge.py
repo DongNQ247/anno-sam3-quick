@@ -18,8 +18,6 @@ from anno_sam3.geometry import Box
 BATCH = 8
 CROP_VERSION = 2
 JUDGE_FLOOR = 0.3  # only boxes SAM3 scores at least this are sent to the judge
-AGENTS = config.AGENT_ENGINES
-ENGINES = ("none", "jev", "gemini", *AGENTS)
 SIDE = 448
 RED = (230, 40, 40)
 INTRO = (
@@ -108,11 +106,11 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
     """The configured box filter; None when `judge.engine` is none."""
     section = config.judge_config(p)
     engine = section["engine"]
-    if engine not in ENGINES:
-        raise ValueError(f"invalid judge.engine '{engine}': choose one of {', '.join(ENGINES)}")
+    if engine not in config.JUDGE_ENGINES:
+        raise ValueError(f"invalid judge.engine '{engine}': choose one of {', '.join(config.JUDGE_ENGINES)}")
     if engine == "none":
         return None
-    if engine in ("jev", "gemini"):
+    if engine in config.HTTP_JUDGES:
         _key(section[engine])
     if engine == "jev":
         from anno_sam3.jev import Jev

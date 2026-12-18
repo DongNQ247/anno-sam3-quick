@@ -8,9 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from anno_sam3 import config, env, files
-from anno_sam3.judge import ENGINES
 
-COMPILE_ENGINES = ("claude", "codex", "agy")
 IGNORED = (".env", "work/")
 
 
@@ -129,13 +127,20 @@ def run_init(
         changed = True
 
     compile_saved = cfg["compile"].get("engine", "claude")
-    compile_ok = compile_saved in COMPILE_ENGINES or compile_saved in cfg["compile"]["commands"]
+    compile_ok = compile_saved in config.AGENT_ENGINES or compile_saved in cfg["compile"]["commands"]
     compile_now = _choose(
-        "Agent for compile", compile_engine, compile_saved, COMPILE_ENGINES, interactive, ask, say, compile_ok
+        "Agent for compile", compile_engine, compile_saved, config.AGENT_ENGINES, interactive, ask, say, compile_ok
     )
     judge_saved = cfg["judge"].get("engine", "none")
     judge_now = _choose(
-        "Box judge", judge_engine, judge_saved, ENGINES, interactive, ask, say, judge_saved in ENGINES
+        "Box judge",
+        judge_engine,
+        judge_saved,
+        config.JUDGE_ENGINES,
+        interactive,
+        ask,
+        say,
+        judge_saved in config.JUDGE_ENGINES,
     )
     if cfg["compile"].get("engine") != compile_now or cfg["judge"].get("engine") != judge_now:
         cfg["compile"]["engine"], cfg["judge"]["engine"], changed = compile_now, judge_now, True
@@ -143,7 +148,7 @@ def run_init(
         files.write(path, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 
     updates: dict[str, str] = {}
-    if judge_now in ("jev", "gemini"):
+    if judge_now in config.HTTP_JUDGES:
         key_env = cfg["judge"].get(judge_now, template["judge"][judge_now])["key_env"]
         have = bool(os.environ.get(key_env) or saved.get(key_env))
         value = ""

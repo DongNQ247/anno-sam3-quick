@@ -12,8 +12,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anno-sam3")
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="create project files; ask for engines, API key and checkpoint")
-    init.add_argument("--compile", help="agent for compile: claude, codex, agy")
-    init.add_argument("--judge", help="box judge: none, jev, gemini, claude, codex, agy")
+    init.add_argument("--compile", help=f"agent for compile: {', '.join(config.AGENT_ENGINES)}")
+    init.add_argument("--judge", help=f"box judge: {', '.join(config.JUDGE_ENGINES)}")
     init.add_argument("--checkpoint", help="path to sam3.pt")
     init.add_argument("--no-input", action="store_true", help="never ask; use flags, existing values or defaults")
     commands.add_parser("doctor", help="check the project and the environment").add_argument(

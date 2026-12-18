@@ -1,8 +1,10 @@
+import json
+
 import pytest
 from conftest import set_engine
 from PIL import Image
 
-from anno_sam3 import judge
+from anno_sam3 import config, judge
 from anno_sam3.judge import ask_cached, crop, document, signature
 
 
@@ -71,3 +73,17 @@ def test_make_gemini_builds_gemini(project, prompts, monkeypatch):
     set_engine(project, "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     assert judge.make(project, prompts).__class__.__name__ == "Gemini"
+
+
+def test_every_http_judge_has_a_template_section():
+    section = json.loads(config.template("config.json"))["judge"]
+    for name, keys in config.HTTP_JUDGES.items():
+        assert set(keys) <= set(section[name])
+    assert set(config.AGENT_KEYS) <= set(section["agent"])
+
+
+def test_a_new_http_judge_needs_only_the_table_to_be_checked(project, monkeypatch):
+    monkeypatch.setitem(config.HTTP_JUDGES, "newone", ("key_env",))
+    set_engine(project, "newone")
+    with pytest.raises(ValueError, match="judge.newone"):
+        config.judge_config(project)

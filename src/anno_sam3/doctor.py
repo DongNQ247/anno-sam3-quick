@@ -100,10 +100,10 @@ def _config(p, probes):
         )
     config.sam3_config(p)
     compile_engine, judge_engine = _engines(p)  # judge_config explains a project that has no judge section
-    if compile_engine not in judge.AGENTS:
-        return "fail", f"invalid compile.engine '{compile_engine}', choose one of {', '.join(judge.AGENTS)}"
-    if judge_engine not in judge.ENGINES:
-        return "fail", f"invalid judge.engine '{judge_engine}', choose one of {', '.join(judge.ENGINES)}"
+    if compile_engine not in config.AGENT_ENGINES:
+        return "fail", f"invalid compile.engine '{compile_engine}', choose one of {', '.join(config.AGENT_ENGINES)}"
+    if judge_engine not in config.JUDGE_ENGINES:
+        return "fail", f"invalid judge.engine '{judge_engine}', choose one of {', '.join(config.JUDGE_ENGINES)}"
     return "ok", f"compile.engine {compile_engine}, judge.engine {judge_engine}"
 
 
@@ -117,7 +117,7 @@ def _compile_cli(p, probes):
 
 def _judge_key(p, probes):
     engine = config.judge_config(p)["engine"]
-    if engine not in ("jev", "gemini"):
+    if engine not in config.HTTP_JUDGES:
         return "ok", "the chosen judge needs no key"
     name = config.judge_config(p)[engine]["key_env"]
     if os.environ.get(name):
@@ -128,7 +128,7 @@ def _judge_key(p, probes):
 def _judge_cli(p, probes):
     section = config.judge_config(p)
     engine = section["engine"]
-    if engine not in judge.AGENTS:
+    if engine not in config.AGENT_ENGINES:
         return "ok", "the chosen judge uses no agent CLI"
     command = _command(section["agent"], engine)
     if probes.which(command) is None:

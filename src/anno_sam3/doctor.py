@@ -10,7 +10,7 @@ from typing import Literal
 
 from PIL import Image
 
-from anno_sam3 import compile, config, files, judge
+from anno_sam3 import agent, config, files, judge
 from anno_sam3.config import Project
 
 Status = Literal["ok", "warn", "fail"]
@@ -63,7 +63,7 @@ def default_probes(p: Project) -> Probes:
 
     def ping_agent(engine: str) -> None:
         cfg = {**config.compile_config(p), "engine": engine}
-        if not compile.ask_agent(cfg)("Reply with exactly one word: OK").strip():
+        if not agent.ask(cfg, "Reply with exactly one word: OK").strip():
             raise RuntimeError(f"{engine} gave no reply")
 
     return Probes(cuda, shutil.which, ping_judge, ping_agent)

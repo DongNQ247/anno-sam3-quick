@@ -4,8 +4,9 @@ import sys
 import pytest
 import yaml
 
-from anno_sam3 import cli, config
-from anno_sam3.compile import AgentError, ask_agent, compile_prompts
+from anno_sam3 import agent, cli, config
+from anno_sam3.agent import AgentError
+from anno_sam3.compile import compile_prompts
 from anno_sam3.config import load_prompts, parse_prompts
 
 GOOD = """
@@ -83,7 +84,7 @@ def test_old_config_without_compile_section_uses_defaults(project):
 
 def test_agent_gets_prompt_in_an_empty_directory_and_only_stdout_counts(project):
     use_command(project, "import os,sys; print(sys.argv[1], os.listdir('.')); print('noise', file=sys.stderr)")
-    assert ask_agent(config.compile_config(project))("hello").strip() == "hello []"
+    assert agent.ask(config.compile_config(project), "hello").strip() == "hello []"
 
 
 @pytest.mark.parametrize("code, message", [("import sys; sys.exit('not logged in')", "not logged in"),
@@ -91,16 +92,22 @@ def test_agent_gets_prompt_in_an_empty_directory_and_only_stdout_counts(project)
 def test_agent_failures_are_reported(project, code, message):
     use_command(project, code, timeout=1)
     with pytest.raises(AgentError, match=message):
-        ask_agent(config.compile_config(project))("x")
+        agent.ask(config.compile_config(project), "x")
 
 
 def test_missing_cli_and_unknown_engine(project):
     use_command(project, "", commands={"fake": ["no-such-cli-xyz", "{prompt}"]})
     with pytest.raises(AgentError, match="no-such-cli-xyz"):
-        ask_agent(config.compile_config(project))("x")
+        agent.ask(config.compile_config(project), "x")
     use_command(project, "", engine="gpt")
     with pytest.raises(ValueError, match="gpt"):
-        ask_agent(config.compile_config(project))
+        agent.ask(config.compile_config(project), "x")
+
+
+def test_unknown_engine_message_names_the_right_section():
+    cfg = {"engine": "gpt", "timeout": 1, "commands": {}}
+    with pytest.raises(ValueError, match="judge.agent.commands"):
+        agent.ask(cfg, "x", section="judge")
 
 
 @pytest.mark.parametrize("bad", [MISSING_CLASS, FIVE_PHRASES, UNKNOWN_IGNORE, EMPTY_OTHER, WRONG_NAME, EMPTY_PHRASE])
@@ -130,7 +137,7 @@ def test_cli_compile_agent_failure_exits_1(project, monkeypatch, capsys):
 
 def test_ask_agent_writes_attachments_in_empty_dir(project):
     use_command(project, "import sys,os; print(sorted(os.listdir('.')), sys.argv[1])")
-    out = ask_agent(config.compile_config(project), {"sheet.png": b"x"})("hi")
+    out = agent.ask(config.compile_config(project), "hi", {"sheet.png": b"x"})
     assert "['sheet.png']" in out and "hi" in out
 
 
@@ -138,4 +145,4 @@ def test_image_placeholder_is_the_first_attachment_name(project):
     use_command(project, "import sys; print(sys.argv[1])")
     cfg = config.compile_config(project)
     cfg["commands"]["fake"] = cfg["commands"]["fake"][:-1] + ["{image}|{prompt}"]
-    assert ask_agent(cfg, {"sheet.png": b"x"})("{image}").strip() == "sheet.png|{image}"
+    assert agent.ask(cfg, "{image}", {"sheet.png": b"x"}).strip() == "sheet.png|{image}"

@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from anno_sam3 import compile, config, detect, doctor, env, judge, run, setup
+from anno_sam3 import agent, compile, config, detect, doctor, env, judge, run, setup
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
@@ -64,7 +64,7 @@ def _doctor(p: Project, online: bool) -> int:
 def _compile(p: Project, force: bool) -> int:
     cfg = config.compile_config(p)
     print(f"asking {cfg['engine']}...", flush=True)
-    prompts = compile.compile_prompts(p, compile.ask_agent(cfg), force=force)
+    prompts = compile.compile_prompts(p, lambda prompt: agent.ask(cfg, prompt), force=force)
     print(f"wrote {p.prompts_yaml.name}")
     for c in prompts.classes.values():
         if not c.sam3:

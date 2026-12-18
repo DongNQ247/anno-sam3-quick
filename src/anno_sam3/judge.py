@@ -11,8 +11,9 @@ from typing import Protocol
 from PIL import Image, ImageDraw
 
 from anno_sam3 import config
+from anno_sam3.cache import cache_file, read_cache, stamp, write_cache
 from anno_sam3.config import Project, Prompts
-from anno_sam3.detect import cache_file, load_image, read_cache, stamp, write_cache
+from anno_sam3.detect import load_image
 from anno_sam3.geometry import Box
 
 BATCH = 8
@@ -137,7 +138,7 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
         from anno_sam3.gemini import Gemini
 
         return Gemini(section["gemini"], prompts)
-    from anno_sam3 import compile
+    from anno_sam3 import agent as agent_cli
     from anno_sam3.agent_judge import AgentJudge
 
     agent = section["agent"]
@@ -147,10 +148,10 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
 
     def ask(prompt: str, files: dict[str, bytes]) -> str:
         try:
-            return compile.ask_agent(cfg, files)(prompt)
-        except compile.AgentNotFound as e:
+            return agent_cli.ask(cfg, prompt, files, section="judge")
+        except agent_cli.AgentNotFound as e:
             raise JudgeFatal(str(e)) from e
-        except compile.AgentError as e:
+        except agent_cli.AgentError as e:
             raise JudgeError(str(e)) from e
 
     return AgentJudge(cfg, prompts, p.label_md.read_text(encoding="utf-8"), ask)

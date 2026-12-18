@@ -38,6 +38,7 @@ class AgentJudge:
     def __init__(self, cfg: dict, prompts: Prompts, rules: str, ask: Callable[[str, dict[str, bytes]], str]):
         self.cfg = cfg
         self.tokens = 0  # an agent CLI does not report them
+        self.answered = 0
         self._ask = ask
         self.rules = rules
         self.names = [c.name for i, c in prompts.classes.items() if c.sam3 and i not in prompts.ignore]
@@ -91,11 +92,14 @@ class AgentJudge:
         for attempt in range(retries + 1):
             reply = self._ask(prompt, files)
             try:
-                return self._scores(reply, len(boxes))
+                out = self._scores(reply, len(boxes))
             except _BadReply as e:
                 if attempt == retries:
                     raise AgentJudgeError(
                         f"{self.cfg['engine']} gave no usable reply after {retries + 1} tries ({e}): "
                         f"{reply.strip()[:200]}"
                     ) from None
+                continue
+            self.answered += 1
+            return out
         raise AssertionError("unreachable")

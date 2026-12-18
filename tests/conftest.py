@@ -78,11 +78,13 @@ class FakeJev:
     def __init__(self, probability=lambda box: 1.0 if box[0] < 500 else 0.0):
         self.probability = probability
         self.tokens = 0
+        self.answered = 0
         self.asked = []
 
     def ask(self, p, path, boxes):
         self.asked.extend(boxes)
         self.tokens += len(boxes)
+        self.answered += 1
         return [{"pothole": self.probability(b), "unsure": 0.0, "other": 0.0} for b in boxes]
 
 

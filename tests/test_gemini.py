@@ -1,6 +1,7 @@
 import pytest
 
 from anno_sam3.gemini import Gemini, GeminiError, GeminiHttpError
+from anno_sam3.judge import JudgeFatal
 
 CFG = {"model": "gemini-decision-1", "key_env": "GEMINI_API_KEY", "timeout": 5, "retries": 5}
 
@@ -74,9 +75,10 @@ def test_bad_request_or_key_is_not_retried(project, prompts, image_file, status)
         calls.append(1)
         raise GeminiHttpError(status)
 
-    with pytest.raises(GeminiError, match=str(status)):
+    with pytest.raises(GeminiError, match=str(status)) as error:
         Gemini(CFG, prompts, post=post, sleep=lambda s: None).ask(project, image_file, boxes(1))
     assert len(calls) == 1
+    assert isinstance(error.value, JudgeFatal) == (status in (401, 403))
 
 
 def test_failure_mid_image_keeps_finished_batches(project, prompts, image_file):

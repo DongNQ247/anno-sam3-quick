@@ -30,8 +30,13 @@ class JudgeError(Exception):
     """A box filter failed after its configured retries."""
 
 
+class JudgeFatal(JudgeError):
+    """A box filter cannot work for any image (bad API key, missing agent CLI)."""
+
+
 class Judge(Protocol):
     tokens: int
+    answered: int
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
         """Score per class name (and `other` when the engine has it), one dict per box, in the order of `boxes`."""
@@ -129,6 +134,11 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
     cfg = {"engine": engine, "timeout": agent["timeout"], "retries": agent["retries"], "commands": agent["commands"]}
 
     def ask(prompt: str, files: dict[str, bytes]) -> str:
-        return compile.ask_agent(cfg, files)(prompt)
+        try:
+            return compile.ask_agent(cfg, files)(prompt)
+        except compile.AgentNotFound as e:
+            raise JudgeFatal(str(e)) from e
+        except compile.AgentError as e:
+            raise JudgeError(str(e)) from e
 
     return AgentJudge(cfg, prompts, p.label_md.read_text(encoding="utf-8"), ask)

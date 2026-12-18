@@ -10,10 +10,39 @@ from anno_sam3 import files
 from anno_sam3.config import ClassPrompt, Project, Prompts
 from anno_sam3.detect import image_size, load_image, raw
 from anno_sam3.geometry import Det, cross_class, merge
-from anno_sam3.judge import JUDGE_FLOOR
+from anno_sam3.judge import JUDGE_FLOOR, JudgeError, JudgeFatal
 
 THRESHOLD = 0.4
 MODE = "2x2"
+MAX_JUDGE_FAILURES = 3
+
+
+class _JudgeHealth:
+    """Stop a run early when the judge is broken: at once on a fatal error, or after 3 failed images in a row."""
+
+    def __init__(self, judge):
+        self.judge = judge
+        self.answered = judge.answered if judge is not None else 0
+        self.streak = 0
+
+    def _sync(self) -> None:
+        if self.judge is not None and self.judge.answered > self.answered:
+            self.answered = self.judge.answered
+            self.streak = 0
+
+    def succeeded(self) -> None:
+        self._sync()
+
+    def failed(self, error: Exception) -> str | None:
+        if isinstance(error, JudgeFatal):
+            return f"the judge cannot work: {error}"
+        self._sync()
+        if not isinstance(error, JudgeError):
+            return None
+        self.streak += 1
+        if self.streak >= MAX_JUDGE_FAILURES:
+            return f"{MAX_JUDGE_FAILURES} images in a row failed in the judge (last: {error})"
+        return None
 
 
 def labeled(prompts: Prompts) -> dict[int, ClassPrompt]:
@@ -70,6 +99,7 @@ def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) 
     if pending:
         sam.load()  # a model that cannot load stops the run instead of failing every image
     done, failed, count = 0, 0, Counter()
+    health = _JudgeHealth(judge)
     for n, path in enumerate(pending, 1):
         error = p.errors / f"{path.name}.txt"
         try:
@@ -80,10 +110,14 @@ def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) 
                 count.update(cls for cls, _ in found)
             error.unlink(missing_ok=True)
             print(f"{n}/{len(pending)} {path.name}: {len(found)} box", flush=True)
+            health.succeeded()
         except Exception as e:  # one bad image must not stop the rest
             failed += 1
             files.write(error, f"{type(e).__name__}: {e}\n")
             print(f"{n}/{len(pending)} {path.name}: error: {e}", flush=True)
+            if reason := health.failed(e):
+                print(f"Stopped: {reason} (check with anno-sam3 doctor --online)", flush=True)
+                break
     print(f"\nLabeled images: {done}")
     for i, c in classes.items():
         print(f"  {c.name}: {count[i]} box")
@@ -102,6 +136,7 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int, threshold: float =
         sam.load()
     p.preview.mkdir(parents=True, exist_ok=True)
     failed = 0
+    health = _JudgeHealth(judge)
     for path in chosen:
         try:
             found = detect_image(p, sam, judge, path, prompts, threshold)
@@ -115,9 +150,13 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int, threshold: float =
                 draw.text((box[0], max(0, box[1] - font.size - 2)), text, fill=(230, 40, 40), font=font)
             image.save(p.preview / path.name)
             print(f"{path.name}: {len(found)} box")
+            health.succeeded()
         except Exception as e:  # one bad image must not stop the rest
             failed += 1
             print(f"{path.name}: error: {e}")
+            if reason := health.failed(e):
+                print(f"Stopped: {reason} (check with anno-sam3 doctor --online)", flush=True)
+                break
     print(f"Preview images: {p.preview}")
     if judge is not None:
         print(f"Judge tokens: {judge.tokens}")

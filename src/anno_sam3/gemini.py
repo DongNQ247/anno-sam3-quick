@@ -13,7 +13,7 @@ from PIL import Image
 
 from anno_sam3.config import Project, Prompts
 from anno_sam3.geometry import Box
-from anno_sam3.judge import JudgeError, ask_cached, crop, document, png, signature
+from anno_sam3.judge import JudgeError, JudgeFatal, ask_cached, crop, document, png, signature
 
 URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 WAIT = 30  # seconds, times the attempt number
@@ -21,6 +21,10 @@ WAIT = 30  # seconds, times the attempt number
 
 class GeminiError(JudgeError):
     """A Gemini request failed after its retries, or could not be retried."""
+
+
+class GeminiAuthError(GeminiError, JudgeFatal):
+    """Gemini rejected the API key (HTTP 401/403)."""
 
 
 class GeminiHttpError(Exception):
@@ -45,6 +49,7 @@ class Gemini:
     ):
         self.cfg = cfg
         self.tokens = 0
+        self.answered = 0
         self.names = [c.name for c in prompts.classes.values()] + ["other"]
         self.document = document(prompts)
         self.signature = signature("gemini", cfg["model"], prompts)
@@ -75,6 +80,8 @@ class Gemini:
             try:
                 return self._post(body)
             except GeminiHttpError as e:
+                if e.status in (401, 403):
+                    raise GeminiAuthError(f"Gemini failed: {e}") from None
                 if not _retryable(e.status) or attempt == retries:
                     raise GeminiError(f"Gemini failed: {e}") from None
                 self._sleep(WAIT * (attempt + 1))
@@ -97,8 +104,10 @@ class Gemini:
         try:
             usage = data.get("usage") or {}
             self.tokens += usage.get("total_input_tokens") or usage.get("input_tokens") or 0
-            return [
+            out = [
                 {n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in self.names} for key in questions
             ]
+            self.answered += 1
+            return out
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             raise GeminiError(f"Gemini reply has the wrong shape: {type(e).__name__}") from None

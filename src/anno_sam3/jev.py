@@ -9,7 +9,7 @@ from typesafe_sdk import Image as JevImage
 
 from anno_sam3.config import Project, Prompts
 from anno_sam3.geometry import Box
-from anno_sam3.judge import JudgeError, ask_cached, crop, document, png, signature
+from anno_sam3.judge import JudgeError, JudgeFatal, ask_cached, crop, document, png, signature
 
 NO_RETRY = {401, 403, 413}
 
@@ -18,11 +18,16 @@ class JevError(JudgeError):
     """A Jev request failed after its configured retries."""
 
 
+class JevAuthError(JevError, JudgeFatal):
+    """Jev rejected the API key (HTTP 401/403)."""
+
+
 class Jev:
     def __init__(self, cfg: dict, prompts: Prompts, client=None):
         self.cfg = cfg
         self.client = client
         self.tokens = 0
+        self.answered = 0
         self.names = [c.name for c in prompts.classes.values()] + ["other"]
         self.document = document(prompts)
         self.signature = signature("jev", cfg["model"], prompts)
@@ -63,8 +68,13 @@ class Jev:
                         raise
             usage = data.get("usage") or {}
             self.tokens += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
-            return [
+            out = [
                 {n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in self.names} for key in questions
             ]
-        except (TypeSafeError, KeyError, TypeError) as e:
+            self.answered += 1
+            return out
+        except TypeSafeError as e:
+            error = JevAuthError if getattr(e, "status", None) in (401, 403) else JevError
+            raise error(f"Jev failed: {e}") from e
+        except (KeyError, TypeError) as e:
             raise JevError(f"Jev failed: {e}") from e

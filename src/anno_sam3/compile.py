@@ -22,6 +22,10 @@ class AgentError(RuntimeError):
     """The agent CLI is missing, failed or timed out."""
 
 
+class AgentNotFound(AgentError):
+    """The agent CLI executable was not found in PATH."""
+
+
 def ask_agent(cfg: dict, images: dict[str, bytes] | None = None) -> Callable[[str], str]:
     """`prompt -> reply` through the configured CLI, run in a directory that holds only `images` (name -> bytes);
     only its stdout is the reply. `{image}` in the command becomes the name of the first image."""
@@ -42,7 +46,7 @@ def ask_agent(cfg: dict, images: dict[str, bytes] | None = None) -> Callable[[st
                     encoding="utf-8", errors="replace", start_new_session=True,
                 )
             except FileNotFoundError as e:
-                raise AgentError(f"command not found: {argv[0]}") from e
+                raise AgentNotFound(f"command not found: {argv[0]}") from e
             try:
                 out, err = proc.communicate(timeout=seconds)
             except subprocess.TimeoutExpired as e:

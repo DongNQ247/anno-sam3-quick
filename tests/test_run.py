@@ -6,6 +6,7 @@ from PIL import Image
 from anno_sam3 import cli
 from anno_sam3.config import parse_prompts
 from anno_sam3.jev import JevError
+from anno_sam3.judge import JudgeError, JudgeFatal
 from anno_sam3.run import detect_image, labeled, preview, run
 
 PROMPTS = parse_prompts(yaml.safe_load(PROMPTS_YAML), {0: "pothole", 3: "unsure"})
@@ -147,3 +148,68 @@ def test_run_does_not_decode_the_image_again(dataset, monkeypatch):
     monkeypatch.setattr("anno_sam3.run.load_image", lambda path: pytest.fail("decoded twice"))
     assert run(dataset, FakeSam(finds_square), None, PROMPTS) == 0
     assert label_of(dataset, "a.png").read_text() == LINE
+
+
+class Broken(FakeJev):
+    def __init__(self, script):
+        super().__init__()
+        self.script = list(script)  # per call: None = success, an exception, or (answers_first, exception)
+
+    def ask(self, p, path, boxes):
+        step = self.script.pop(0)
+        if step is None:
+            return super().ask(p, path, boxes)
+        if isinstance(step, tuple):
+            self.answered += 1
+            step = step[1]
+        raise step
+
+
+def many(dataset, n):
+    for i in range(n):
+        square_image(dataset.images / f"m{i}.png")
+
+
+def errors(dataset):
+    return len(list(dataset.errors.glob("*.txt")))
+
+
+def test_fatal_judge_error_stops_at_once_and_next_run_finishes(dataset, capsys):
+    assert run(dataset, FakeSam(finds_square), Broken([JudgeFatal("bad key")]), PROMPTS) == 1
+    out = capsys.readouterr().out
+    assert "Stopped: the judge cannot work: bad key" in out and "Failed images: 1" in out and errors(dataset) == 1
+    assert run(dataset, FakeSam(finds_square), FakeJev(), PROMPTS) == 0
+    assert len(list(dataset.labels.glob("*.txt"))) == 4 and errors(dataset) == 0
+
+
+def test_three_judge_failures_in_a_row_stop(dataset, capsys):
+    many(dataset, 3)
+    assert run(dataset, FakeSam(finds_square), Broken([JudgeError("down")] * 9), PROMPTS) == 1
+    assert errors(dataset) == 3 and "3 images in a row" in capsys.readouterr().out
+
+
+def test_success_resets_the_streak(dataset):
+    many(dataset, 3)  # a, b, c, m0, m1, m2 have boxes
+    script = [JudgeError("x"), JudgeError("x"), None, JudgeError("x"), JudgeError("x"), None]
+    run(dataset, FakeSam(finds_square), Broken(script), PROMPTS)
+    assert errors(dataset) == 4 and len(list(dataset.labels.glob("*.txt"))) == 3  # two images and empty.png
+
+
+def test_partial_success_restarts_the_streak_at_one(dataset):
+    many(dataset, 3)
+    script = [JudgeError("x"), JudgeError("x"), (True, JudgeError("x")), JudgeError("x"), None, None]
+    run(dataset, FakeSam(finds_square), Broken(script), PROMPTS)
+    assert errors(dataset) == 4
+
+
+def test_image_without_a_request_keeps_the_streak(dataset, capsys):
+    square_image(dataset.images / "b.png", square=False)  # no box, no request
+    many(dataset, 2)
+    run(dataset, FakeSam(finds_square), Broken([JudgeError("x")] * 9), PROMPTS)
+    assert errors(dataset) == 3 and "Stopped" in capsys.readouterr().out
+
+
+def test_preview_stops_on_a_fatal_judge_error(dataset, capsys):
+    judge = Broken([JudgeFatal("bad key")])
+    assert preview(dataset, FakeSam(finds_square), judge, PROMPTS, 3) == 1
+    assert capsys.readouterr().out.count("error:") == 1

@@ -7,6 +7,7 @@ from typesafe_sdk import RetryPolicy, TypeSafeClient, TypeSafeError
 
 from anno_sam3.config import ClassPrompt, Prompts
 from anno_sam3.jev import Jev, JevError
+from anno_sam3.judge import JudgeFatal
 
 CFG = {"model": "jev-1.14.0", "key_env": "TYPESAFE_API_KEY", "timeout": 5, "retries": 2}
 PROMPTS = Prompts(
@@ -113,6 +114,7 @@ def test_errors_that_cannot_succeed_are_not_retried(project, image_file, status,
     client = TypeSafeClient(
         api_key="test", model="jev-1.14.0", retry=RetryPolicy(max_retries=0), transport=httpx2.MockTransport(handle)
     )
-    with pytest.raises(JevError):
+    with pytest.raises(JevError) as error:
         Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
     assert len(sent) == attempts
+    assert isinstance(error.value, JudgeFatal) == (status in (401, 403))

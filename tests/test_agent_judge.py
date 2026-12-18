@@ -143,3 +143,16 @@ def test_cache_is_dropped_when_the_asked_classes_change(project, image_file):
     reply = '{"1": {"pothole": 10, "unsure": 20}}'
     out = AgentJudge(CFG, make(True), "r", lambda p, f: reply).ask(project, image_file, boxes(1))
     assert out == [{"pothole": 0.1, "unsure": 0.2}]
+
+
+@pytest.mark.parametrize("command, fatal", [("no-such-cli-xyz", True), ("false", False)])
+def test_agent_cli_failures_reach_run_as_judge_errors(project, prompts, image_file, command, fatal):
+    set_engine(project, "codex")
+    data = json.loads(project.config_path.read_text())
+    data["judge"]["agent"]["commands"]["codex"] = [command, "{prompt}"]
+    project.config_path.write_text(json.dumps(data))
+    project.__dict__.pop("config", None)
+    made = judge.make(project, prompts)
+    with pytest.raises(judge.JudgeError) as e:
+        made.ask(project, image_file, boxes(1))
+    assert isinstance(e.value, judge.JudgeFatal) == fatal and made.answered == 0

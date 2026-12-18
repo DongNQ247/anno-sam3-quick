@@ -8,7 +8,7 @@ from PIL import ImageDraw, ImageFont
 
 from anno_sam3 import files
 from anno_sam3.config import ClassPrompt, Project, Prompts
-from anno_sam3.detect import load_image, raw
+from anno_sam3.detect import image_size, load_image, raw
 from anno_sam3.geometry import Det, cross_class, merge
 from anno_sam3.judge import JUDGE_FLOOR
 
@@ -74,7 +74,7 @@ def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) 
         error = p.errors / f"{path.name}.txt"
         try:
             found = detect_image(p, sam, judge, path, prompts, threshold)
-            text = _yolo(found, load_image(path).size)
+            text = _yolo(found, image_size(path))
             if files.write_new(files.label(p.labels, path.name), text):
                 done += 1
                 count.update(cls for cls, _ in found)

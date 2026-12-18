@@ -141,3 +141,9 @@ def test_cli_passes_threshold_and_rejects_out_of_range(dataset, monkeypatch, cap
     for bad in ("0.05", "1.5", "x"):
         with pytest.raises(SystemExit):
             cli.main(["preview", "1", "--threshold", bad])
+
+
+def test_run_does_not_decode_the_image_again(dataset, monkeypatch):
+    monkeypatch.setattr("anno_sam3.run.load_image", lambda path: pytest.fail("decoded twice"))
+    assert run(dataset, FakeSam(finds_square), None, PROMPTS) == 0
+    assert label_of(dataset, "a.png").read_text() == LINE

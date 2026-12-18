@@ -61,3 +61,12 @@ def test_non_integer_ignore_class_is_a_value_error(ignore):
     text = PROMPTS_YAML.replace("ignore_classes: [3]", f"ignore_classes: {ignore}")
     with pytest.raises(ValueError, match="ignore_classes"):
         parse_prompts(yaml.safe_load(text), {0: "pothole", 3: "unsure"})
+
+
+def test_written_files_get_normal_permissions_without_mktemp(tmp_path, monkeypatch):
+    monkeypatch.setattr("tempfile.mktemp", lambda *a, **k: pytest.fail("mktemp is deprecated"))
+    (tmp_path / "plain").write_text("x")
+    files.write(tmp_path / "a", "x")
+    assert files.write_new(tmp_path / "b", "x")
+    assert {(tmp_path / n).stat().st_mode for n in ("a", "b")} == {(tmp_path / "plain").stat().st_mode}
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["a", "b", "plain"]

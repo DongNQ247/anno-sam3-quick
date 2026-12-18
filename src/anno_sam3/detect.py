@@ -57,6 +57,14 @@ def load_image(path: Path) -> Image.Image:
         return ImageOps.exif_transpose(source).convert("RGB")
 
 
+def image_size(path: Path) -> tuple[int, int]:
+    """Image (width, height) after EXIF orientation, without decoding the pixels."""
+    with Image.open(path) as source:
+        w, h = source.size
+        orientation = source.getexif().get(274)
+    return (h, w) if orientation in (5, 6, 7, 8) else (w, h)
+
+
 def stamp(path: Path) -> list[int]:
     stat = path.stat()
     return [stat.st_size, stat.st_mtime_ns]

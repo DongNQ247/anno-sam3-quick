@@ -1,9 +1,10 @@
 import os
 
+import pytest
 from conftest import FakeSam
 from PIL import Image
 
-from anno_sam3.detect import Sam3, fresh, load_image, raw
+from anno_sam3.detect import Sam3, fresh, image_size, load_image, raw
 
 
 def test_raw_encodes_once_per_tile_and_caches(project, fake_sam, image_file):
@@ -47,3 +48,12 @@ def test_signature_follows_checkpoint_without_loading_model(tmp_path):
     (tmp_path / "ck.pt").write_bytes(b"abc")
     sam = Sam3({"device": "cuda"}, tmp_path / "ck.pt")
     assert sam.signature.startswith("3:")
+
+
+@pytest.mark.parametrize("orientation", [1, 3, 6, 8])
+def test_image_size_matches_load_image(tmp_path, orientation):
+    img = Image.new("RGB", (40, 20))
+    exif = img.getexif()
+    exif[274] = orientation
+    img.save(tmp_path / "r.jpg", exif=exif)
+    assert image_size(tmp_path / "r.jpg") == load_image(tmp_path / "r.jpg").size

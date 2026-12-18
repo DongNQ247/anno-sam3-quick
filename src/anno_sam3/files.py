@@ -1,7 +1,7 @@
 """Atomic writes and the image queue."""
 
 import os
-import tempfile
+import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,9 +12,16 @@ SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 @contextmanager
 def _temp(path: Path, text: str) -> Iterator[Path]:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mktemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent))
+    while True:
+        tmp = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
+        try:
+            handle = tmp.open("x", encoding="utf-8")
+            break
+        except FileExistsError:
+            continue
     try:
-        tmp.write_text(text, encoding="utf-8")
+        with handle:
+            handle.write(text)
         yield tmp
     finally:
         tmp.unlink(missing_ok=True)

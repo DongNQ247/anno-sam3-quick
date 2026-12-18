@@ -1,6 +1,9 @@
 import pytest
+import yaml
+from conftest import PROMPTS_YAML
 
 from anno_sam3 import cli, config, files
+from anno_sam3.config import parse_prompts
 
 
 def test_init_creates_then_keeps(tmp_path):
@@ -37,3 +40,24 @@ def test_cli_init_prints_created_and_kept(tmp_path, monkeypatch, capsys):
     assert "created config.json" in capsys.readouterr().out
     assert cli.main(["init"]) == 0
     assert "kept config.json" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["names: [", "other: 1\n", "names: pothole\n", "[]\n", ""])
+def test_unusable_data_yaml_is_one_line_error(project, text):
+    project.data_yaml.write_text(text)
+    with pytest.raises(ValueError, match="cannot read datasets/data.yaml") as e:
+        _ = project.classes
+    assert "\n" not in str(e.value)
+
+
+def test_config_that_is_not_an_object_is_an_error(project):
+    project.config_path.write_text("[]")
+    with pytest.raises(ValueError, match="config.json"):
+        _ = project.config
+
+
+@pytest.mark.parametrize("ignore", ["[[0]]", "[{a: 1}]", "[true]", "['0']"])
+def test_non_integer_ignore_class_is_a_value_error(ignore):
+    text = PROMPTS_YAML.replace("ignore_classes: [3]", f"ignore_classes: {ignore}")
+    with pytest.raises(ValueError, match="ignore_classes"):
+        parse_prompts(yaml.safe_load(text), {0: "pothole", 3: "unsure"})

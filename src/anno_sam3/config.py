@@ -28,12 +28,27 @@ class Project:
 
     @cached_property
     def config(self) -> dict:
-        return json.loads(self.config_path.read_text(encoding="utf-8"))
+        data = json.loads(self.config_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("cannot read config.json: expected a JSON object")
+        return data
 
     @cached_property
     def classes(self) -> dict[int, str]:
-        names = yaml.safe_load(self.data_yaml.read_text(encoding="utf-8"))["names"]
-        return dict(names) if isinstance(names, dict) else dict(enumerate(names))
+        text = self.data_yaml.read_text(encoding="utf-8")
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as e:
+            reason = " ".join(str(e).split())
+            raise ValueError(f"cannot read datasets/data.yaml: {reason}") from None
+        if not isinstance(data, dict) or "names" not in data:
+            raise ValueError("cannot read datasets/data.yaml: missing 'names' mapping or list")
+        names = data["names"]
+        if isinstance(names, dict):
+            return dict(names)
+        if isinstance(names, list):
+            return dict(enumerate(names))
+        raise ValueError("cannot read datasets/data.yaml: 'names' must be a mapping or list")
 
 
 def template(name: str) -> str:
@@ -93,7 +108,7 @@ def parse_prompts(data: dict, classes: dict[int, str]) -> Prompts:
             raise ValueError(f"class {name}: describe must be a string")
         parsed[i] = ClassPrompt(name, list(dict.fromkeys(phrases)), describe)
     ignore = data.get("ignore_classes") or []
-    if not isinstance(ignore, list) or not all(i in classes for i in ignore):
+    if not isinstance(ignore, list) or not all(type(i) is int and i in classes for i in ignore):
         raise ValueError("ignore_classes must be a list of class ids from data.yaml")
     if not _text(data.get("other")):
         raise ValueError("other must be a non-empty string")

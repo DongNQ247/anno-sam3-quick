@@ -225,3 +225,25 @@ def test_unreported_tokens_are_said_so(dataset, capsys):
     judge.tokens = None
     run(dataset, FakeSam(finds_square), judge, PROMPTS)
     assert "Judge tokens: not reported" in capsys.readouterr().out
+
+
+def test_non_judge_error_keeps_the_streak(dataset, capsys):
+    Image.new("RGB", (1000, 500), "red").save(dataset.images / "c.png")
+    many(dataset, 2)  # a, b, c(red), empty, m0, m1
+
+    def fail_on_red(image, phrase):
+        if image.getpixel((0, 0)) == (255, 0, 0):
+            raise RuntimeError("corrupt")
+        return finds_square(image, phrase)
+
+    assert run(dataset, FakeSam(fail_on_red), Broken([JudgeError("x")] * 9), PROMPTS) == 1
+    out = capsys.readouterr().out
+    assert "3 images in a row" in out and errors(dataset) == 4  # a, b, c(red), m0; m1 skipped
+    assert not (dataset.errors / "m1.png.txt").exists()
+
+
+def test_preview_stops_after_three_judge_failures_in_a_row(dataset, capsys):
+    many(dataset, 3)  # a, b, c, empty, m0, m1, m2
+    assert preview(dataset, FakeSam(finds_square), Broken([JudgeError("down")] * 9), PROMPTS, 7) == 1
+    out = capsys.readouterr().out
+    assert out.count("error:") == 3 and "3 images in a row" in out

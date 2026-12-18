@@ -12,7 +12,7 @@ class AgentError(RuntimeError):
 
 
 class AgentNotFound(AgentError):
-    """The agent CLI executable was not found in PATH."""
+    """The agent CLI executable was not found or could not be launched."""
 
 
 def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section: str = "compile") -> str:
@@ -44,6 +44,8 @@ def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section:
             )
         except FileNotFoundError as e:
             raise AgentNotFound(f"command not found: {argv[0]}") from e
+        except OSError as e:
+            raise AgentNotFound(f"cannot run {argv[0]}: {e}") from e
         try:
             out, err = proc.communicate(timeout=seconds)
         except subprocess.TimeoutExpired as e:

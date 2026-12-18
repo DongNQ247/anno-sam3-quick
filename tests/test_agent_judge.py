@@ -154,3 +154,31 @@ def test_agent_cli_failures_reach_run_as_judge_errors(project, prompts, image_fi
     with pytest.raises(judge.JudgeError) as e:
         made.ask(project, image_file, boxes(1))
     assert isinstance(e.value, judge.JudgeFatal) == fatal and made.answered == 0
+
+
+def test_unexecutable_agent_cli_is_fatal(project, prompts, image_file, tmp_path):
+    script = tmp_path / "no-exec"
+    script.write_text("#!/bin/sh\necho ok\n")
+    script.chmod(0o644)
+    set_engine(project, "codex")
+    data = json.loads(project.config_path.read_text())
+    data["judge"]["agent"]["commands"]["codex"] = [str(script), "{prompt}"]
+    write_config(project, data)
+    made = judge.make(project, prompts)
+    with pytest.raises(judge.JudgeFatal):
+        made.ask(project, image_file, boxes(1))
+    assert made.answered == 0
+
+
+def test_other_oserror_launching_agent_cli_is_fatal(project, prompts, image_file, monkeypatch):
+    import subprocess
+
+    def boom(*a, **k):
+        raise OSError(8, "Exec format error")
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    set_engine(project, "codex")
+    made = judge.make(project, prompts)
+    with pytest.raises(judge.JudgeFatal):
+        made.ask(project, image_file, boxes(1))
+    assert made.answered == 0

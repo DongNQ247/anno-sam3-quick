@@ -1,10 +1,13 @@
 """Run an agent CLI in an isolated directory with optional attached image files."""
 
+import errno
 import os
 import signal
 import subprocess
 import tempfile
 from pathlib import Path
+
+TRANSIENT_LAUNCH_ERRNOS = {errno.EAGAIN, errno.ENOMEM, errno.EMFILE}
 
 
 class AgentError(RuntimeError):
@@ -45,7 +48,8 @@ def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section:
         except FileNotFoundError as e:
             raise AgentNotFound(f"command not found: {argv[0]}") from e
         except OSError as e:
-            raise AgentNotFound(f"cannot run {argv[0]}: {e}") from e
+            error = AgentError if e.errno in TRANSIENT_LAUNCH_ERRNOS else AgentNotFound
+            raise error(f"cannot run {argv[0]}: {e}") from e
         try:
             out, err = proc.communicate(timeout=seconds)
         except subprocess.TimeoutExpired as e:

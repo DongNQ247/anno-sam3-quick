@@ -170,7 +170,7 @@ trường thật luôn được ưu tiên hơn `.env`.
 ### Chạy tiếp sau khi gián đoạn
 
 - `run` bị dừng: chạy lại lệnh sẽ tiếp tục từ chỗ đã dừng.
-- Judge hỏng: `run` và `preview` dừng sớm khi gặp lỗi 401/403, không tìm thấy agent CLI, hoặc 3 ảnh liên tiếp lỗi ở judge; kiểm tra bằng `anno-sam3 doctor --online`, sửa lỗi rồi chạy lại.
+- Judge hỏng: `run` và `preview` dừng sớm khi gặp lỗi 401/403, không tìm thấy hoặc không chạy được agent CLI, hoặc 3 ảnh liên tiếp lỗi ở judge; kiểm tra bằng `anno-sam3 doctor --online`, sửa lỗi rồi chạy lại.
 - Judge bị rate limit: các batch đã hoàn thành được giữ trong cache.
 
 ### Dự án tạo bằng phiên bản cũ

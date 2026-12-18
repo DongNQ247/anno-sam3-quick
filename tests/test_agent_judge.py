@@ -1,5 +1,8 @@
+import errno
 import io
 import json
+import os
+import subprocess
 
 import pytest
 import yaml
@@ -171,10 +174,8 @@ def test_unexecutable_agent_cli_is_fatal(project, prompts, image_file, tmp_path)
 
 
 def test_other_oserror_launching_agent_cli_is_fatal(project, prompts, image_file, monkeypatch):
-    import subprocess
-
     def boom(*a, **k):
-        raise OSError(8, "Exec format error")
+        raise OSError(errno.ENOEXEC, "Exec format error")
 
     monkeypatch.setattr(subprocess, "Popen", boom)
     set_engine(project, "codex")
@@ -182,3 +183,16 @@ def test_other_oserror_launching_agent_cli_is_fatal(project, prompts, image_file
     with pytest.raises(judge.JudgeFatal):
         made.ask(project, image_file, boxes(1))
     assert made.answered == 0
+
+
+@pytest.mark.parametrize("err", [errno.EAGAIN, errno.ENOMEM, errno.EMFILE])
+def test_transient_oserror_launching_agent_cli_is_not_fatal(project, prompts, image_file, monkeypatch, err):
+    def boom(*a, **k):
+        raise OSError(err, os.strerror(err))
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    set_engine(project, "codex")
+    made = judge.make(project, prompts)
+    with pytest.raises(judge.JudgeError) as e:
+        made.ask(project, image_file, boxes(1))
+    assert not isinstance(e.value, judge.JudgeFatal) and made.answered == 0

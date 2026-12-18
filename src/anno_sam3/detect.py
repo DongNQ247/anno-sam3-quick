@@ -1,5 +1,7 @@
 """SAM3 on the whole image and its tiles, with the raw boxes cached per image."""
 
+import os
+import struct
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -56,11 +58,35 @@ def load_image(path: Path) -> Image.Image:
         return ImageOps.exif_transpose(source).convert("RGB")
 
 
+def _png_exif(path: Path) -> bytes | None:
+    """Read raw EXIF bytes from a PNG's eXIf chunk without decoding pixel data (even after IDAT)."""
+    with path.open("rb") as f:
+        if f.read(8) != b"\x89PNG\r\n\x1a\n":
+            return None
+        while header := f.read(8):
+            if len(header) < 8:
+                return None
+            length, chunk = struct.unpack(">I4s", header)
+            if chunk == b"eXIf":
+                return f.read(length)
+            if chunk == b"IEND":
+                return None
+            f.seek(length + 4, os.SEEK_CUR)
+    return None
+
+
 def image_size(path: Path) -> tuple[int, int]:
     """Image (width, height) after EXIF orientation, without decoding the pixels."""
     with Image.open(path) as source:
         w, h = source.size
-        orientation = source.getexif().get(274)
+        if source.format == "PNG":
+            raw_exif = source.info.get("exif") or _png_exif(path)
+            exif = Image.Exif()
+            if raw_exif:
+                exif.load(raw_exif)
+            orientation = exif.get(274)
+        else:
+            orientation = source.getexif().get(274)
     return (h, w) if orientation in (5, 6, 7, 8) else (w, h)
 
 

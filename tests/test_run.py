@@ -1,7 +1,7 @@
 import pytest
 import yaml
 from conftest import PROMPTS_YAML, WRONG, FakeJudge, FakeSam, seeing, square_image
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from anno_sam3 import cli
 from anno_sam3.config import parse_prompts
@@ -145,7 +145,11 @@ def test_cli_passes_threshold_and_rejects_out_of_range(dataset, monkeypatch, cap
 
 
 def test_run_does_not_decode_the_image_again(dataset, monkeypatch):
+    assert run(dataset, FakeSam(finds_square), None, PROMPTS) == 0
+    for f in dataset.labels.glob("*.txt"):
+        f.unlink()
     monkeypatch.setattr("anno_sam3.run.load_image", lambda path: pytest.fail("decoded twice"))
+    monkeypatch.setattr(PngImagePlugin.PngImageFile, "load", lambda self: pytest.fail("decoded PNG pixels"))
     assert run(dataset, FakeSam(finds_square), None, PROMPTS) == 0
     assert label_of(dataset, "a.png").read_text() == LINE
 

@@ -4,7 +4,7 @@ import hashlib
 import io
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Protocol
 
@@ -69,6 +69,18 @@ def png(img: Image.Image) -> bytes:
 def document(prompts: Prompts) -> str:
     lines = [f"{c.name}: {c.describe or c.name}" for c in prompts.classes.values()]
     return "\n".join([INTRO, *lines, f"other: {prompts.other}"])
+
+
+def instruction(key: str) -> str:
+    return f"What is inside the red rectangle of image {key}?"
+
+
+def criteria(key: str, names: list[str]) -> dict[str, str]:
+    return {n: f"The red rectangle of image {key} holds: {n}." for n in names}
+
+
+def probabilities(data: dict, keys: Iterable[str], names: list[str]) -> list[dict[str, float]]:
+    return [{n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in names} for key in keys]
 
 
 def signature(engine: str, model: str, prompts: Prompts, extra: str = "") -> str:

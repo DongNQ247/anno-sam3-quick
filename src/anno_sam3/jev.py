@@ -9,7 +9,18 @@ from typesafe_sdk import Image as JevImage
 
 from anno_sam3.config import Project, Prompts
 from anno_sam3.geometry import Box
-from anno_sam3.judge import JudgeError, JudgeFatal, ask_cached, crop, document, png, signature
+from anno_sam3.judge import (
+    JudgeError,
+    JudgeFatal,
+    ask_cached,
+    criteria,
+    crop,
+    document,
+    instruction,
+    png,
+    probabilities,
+    signature,
+)
 
 NO_RETRY = {401, 403, 413}
 
@@ -53,10 +64,7 @@ class Jev:
         for j, box in enumerate(boxes):
             key = f"c{j}"
             state[key] = JevImage(png(crop(image, box)))
-            questions[key] = Choice(
-                instructions=f"What is inside the red rectangle of image {key}?",
-                criteria={n: f"The red rectangle of image {key} holds: {n}." for n in self.names},
-            )
+            questions[key] = Choice(instructions=instruction(key), criteria=criteria(key, self.names))
         try:
             client = self._client()
             for attempt in range(1 + self.cfg["retries"]):
@@ -68,13 +76,11 @@ class Jev:
                         raise
             usage = data.get("usage") or {}
             self.tokens += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
-            out = [
-                {n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in self.names} for key in questions
-            ]
+            out = probabilities(data, questions, self.names)
             self.answered += 1
             return out
         except TypeSafeError as e:
             error = JevAuthError if getattr(e, "status", None) in (401, 403) else JevError
             raise error(f"Jev failed: {e}") from e
-        except (KeyError, TypeError) as e:
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
             raise JevError(f"Jev failed: {e}") from e

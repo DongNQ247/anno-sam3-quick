@@ -2,11 +2,13 @@ import io
 import json
 
 import pytest
-from conftest import set_engine
+import yaml
+from conftest import PROMPTS_YAML, set_engine
 from PIL import Image
 
 from anno_sam3 import config, judge
 from anno_sam3.agent_judge import AgentJudge, AgentJudgeError
+from anno_sam3.config import parse_prompts
 
 CFG = {"engine": "claude", "retries": 2}
 
@@ -128,3 +130,16 @@ def test_codex_prompt_comes_before_the_variadic_image_flag():
     """`codex exec -i` takes many files and would swallow a prompt placed after it (seen with the real CLI)."""
     command = json.loads(config.template("config.json"))["judge"]["agent"]["commands"]["codex"]
     assert command.index("{prompt}") < command.index("-i") < command.index("{image}")
+
+
+def test_cache_is_dropped_when_the_asked_classes_change(project, image_file):
+    def make(with_unsure):
+        text = PROMPTS_YAML.replace("ignore_classes: [3]", "ignore_classes: []")
+        if with_unsure:
+            text = text.replace("sam3: []", "sam3: [thing]")
+        return parse_prompts(yaml.safe_load(text), {0: "pothole", 3: "unsure"})
+
+    AgentJudge(CFG, make(False), "r", lambda p, f: '{"1": {"pothole": 10}}').ask(project, image_file, boxes(1))
+    reply = '{"1": {"pothole": 10, "unsure": 20}}'
+    out = AgentJudge(CFG, make(True), "r", lambda p, f: reply).ask(project, image_file, boxes(1))
+    assert out == [{"pothole": 0.1, "unsure": 0.2}]

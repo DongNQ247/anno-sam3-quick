@@ -41,7 +41,7 @@ class AgentJudge:
         self._ask = ask
         self.rules = rules
         self.names = [c.name for i, c in prompts.classes.items() if c.sam3 and i not in prompts.ignore]
-        layout = json.dumps([TEMPLATE, PER_SHEET, COLUMNS, CELL])  # what the agent sees besides the rules
+        layout = json.dumps([TEMPLATE, PER_SHEET, COLUMNS, CELL, self.names])  # what the agent sees besides the rules
         extra = hashlib.sha256((rules + "\0" + layout).encode()).hexdigest()
         self.signature = signature(cfg["engine"], "agent", prompts, extra)
 

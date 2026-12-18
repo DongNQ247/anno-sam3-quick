@@ -37,7 +37,7 @@ class _BadReply(ValueError):
 class AgentJudge:
     def __init__(self, cfg: dict, prompts: Prompts, rules: str, ask: Callable[[str, dict[str, bytes]], str]):
         self.cfg = cfg
-        self.tokens = 0  # an agent CLI does not report them
+        self.tokens: int | None = None  # an agent CLI does not report them
         self.answered = 0
         self._ask = ask
         self.rules = rules

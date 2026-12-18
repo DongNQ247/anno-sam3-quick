@@ -1,6 +1,6 @@
 import pytest
 import yaml
-from conftest import PROMPTS_YAML, WRONG, FakeJev, FakeSam, seeing, square_image
+from conftest import PROMPTS_YAML, WRONG, FakeJudge, FakeSam, seeing, square_image
 from PIL import Image
 
 from anno_sam3 import cli
@@ -68,11 +68,11 @@ def test_one_failing_image_does_not_stop_and_is_retried(dataset):
 
 
 def test_jev_failure_leaves_no_label(dataset):
-    class FailingJev(FakeJev):
+    class FailingJudge(FakeJudge):
         def ask(self, p, path, boxes):
             raise JevError("down")
 
-    assert run(dataset, FakeSam(finds_square), FailingJev(), PROMPTS) == 1
+    assert run(dataset, FakeSam(finds_square), FailingJudge(), PROMPTS) == 1
     assert not label_of(dataset, "a.png").exists()
 
 
@@ -82,10 +82,10 @@ def test_jev_rescoring_and_floor(dataset):
         full = image.size == (1000, 500)
         return found + ([(0.7, WRONG), (0.15, (800.0, 100.0, 850.0, 150.0))] if full and phrase == "good" else [])
 
-    jev = FakeJev()
-    dets = detect_image(dataset, FakeSam(answer), jev, dataset.images / "a.png", PROMPTS, 0.5)
+    judge = FakeJudge()
+    dets = detect_image(dataset, FakeSam(answer), judge, dataset.images / "a.png", PROMPTS, 0.5)
     assert [(cls, round(score, 2)) for cls, (score, _) in dets] == [(0, 0.95)]
-    assert len(jev.asked) == 2  # the 0.15 box is never sent
+    assert len(judge.asked) == 2  # the 0.15 box is never sent
 
 
 def test_nothing_to_detect_is_an_error_not_empty_labels(dataset):
@@ -150,7 +150,7 @@ def test_run_does_not_decode_the_image_again(dataset, monkeypatch):
     assert label_of(dataset, "a.png").read_text() == LINE
 
 
-class Broken(FakeJev):
+class Broken(FakeJudge):
     def __init__(self, script):
         super().__init__()
         self.script = list(script)  # per call: None = success, an exception, or (answers_first, exception)
@@ -178,7 +178,7 @@ def test_fatal_judge_error_stops_at_once_and_next_run_finishes(dataset, capsys):
     assert run(dataset, FakeSam(finds_square), Broken([JudgeFatal("bad key")]), PROMPTS) == 1
     out = capsys.readouterr().out
     assert "Stopped: the judge cannot work: bad key" in out and "Failed images: 1" in out and errors(dataset) == 1
-    assert run(dataset, FakeSam(finds_square), FakeJev(), PROMPTS) == 0
+    assert run(dataset, FakeSam(finds_square), FakeJudge(), PROMPTS) == 0
     assert len(list(dataset.labels.glob("*.txt"))) == 4 and errors(dataset) == 0
 
 
@@ -213,3 +213,11 @@ def test_preview_stops_on_a_fatal_judge_error(dataset, capsys):
     judge = Broken([JudgeFatal("bad key")])
     assert preview(dataset, FakeSam(finds_square), judge, PROMPTS, 3) == 1
     assert capsys.readouterr().out.count("error:") == 1
+
+
+def test_unreported_tokens_are_said_so(dataset, capsys):
+    judge = FakeJudge()
+    judge.ask = lambda p, path, boxes: [{"pothole": 1.0} for _ in boxes]
+    judge.tokens = None
+    run(dataset, FakeSam(finds_square), judge, PROMPTS)
+    assert "Judge tokens: not reported" in capsys.readouterr().out

@@ -3,6 +3,7 @@ import sys
 
 import pytest
 import yaml
+from conftest import write_config
 
 from anno_sam3 import agent, cli, config
 from anno_sam3.agent import AgentError
@@ -43,8 +44,7 @@ def use_command(project, code, **extra):
     commands = {"fake": [sys.executable, "-c", code, "{prompt}"]}
     cfg["compile"] = {"engine": "fake", "timeout": 20, "retries": 0, "commands": commands}
     cfg["compile"].update(extra)
-    project.config_path.write_text(json.dumps(cfg))
-    project.__dict__.pop("config", None)  # cached_property
+    write_config(project, cfg)
 
 
 def test_compile_writes_valid_yaml_and_sends_label(project):

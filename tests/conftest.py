@@ -74,16 +74,17 @@ def seeing(image, phrase):
     return [(0.9, box)] if box and image.size != (1000, 500) else []
 
 
-class FakeJev:
+class FakeJudge:
     def __init__(self, probability=lambda box: 1.0 if box[0] < 500 else 0.0):
         self.probability = probability
-        self.tokens = 0
+        self.tokens: int | None = 0
         self.answered = 0
         self.asked = []
 
     def ask(self, p, path, boxes):
         self.asked.extend(boxes)
-        self.tokens += len(boxes)
+        if self.tokens is not None:
+            self.tokens += len(boxes)
         self.answered += 1
         return [{"pothole": self.probability(b), "unsure": 0.0, "other": 0.0} for b in boxes]
 
@@ -100,11 +101,15 @@ def changed_prompts():
     )
 
 
+def write_config(p: config.Project, data: dict) -> None:
+    p.config_path.write_text(json.dumps(data))
+    p.__dict__.pop("config", None)
+
+
 def set_engine(p, engine, section="judge", **extra):
     """Choose `judge.engine` (or `compile.engine` with section="compile") in the project's config.json."""
     data = json.loads(p.config_path.read_text())
     data[section]["engine"] = engine
     for key, value in extra.items():
         data[section][key] = value
-    p.config_path.write_text(json.dumps(data))
-    p.__dict__.pop("config", None)
+    write_config(p, data)

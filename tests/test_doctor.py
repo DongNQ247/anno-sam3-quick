@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import PROMPTS_YAML, set_engine, square_image
+from conftest import PROMPTS_YAML, set_engine, square_image, write_config
 
 from anno_sam3 import cli, doctor
 from anno_sam3.doctor import Probes
@@ -101,8 +101,7 @@ def test_exit_code_zero_without_failures(project, monkeypatch, tmp_path):
 
 
 def test_old_jev_section_in_config_fails_with_the_fix(project):
-    project.config_path.write_text(json.dumps({"jev": {"enabled": False}, "sam3": {}}))
-    project.__dict__.pop("config", None)
+    write_config(project, {"jev": {"enabled": False}, "sam3": {}})
     result = results(project)["config"]
     assert result.status == "fail" and "judge" in result.message
 
@@ -167,8 +166,7 @@ def test_incomplete_judge_section_is_reported_by_the_config_check(project):
     set_engine(project, "gemini")
     data = json.loads(project.config_path.read_text())
     del data["judge"]["gemini"]
-    project.config_path.write_text(json.dumps(data))
-    project.__dict__.pop("config", None)
+    write_config(project, data)
     result = results(project)["config"]
     assert result.status == "fail" and "judge.gemini" in result.message and "init" in result.message
 
@@ -183,7 +181,6 @@ def test_incomplete_judge_section_is_reported_by_the_config_check(project):
 def test_config_check_fails_on_what_a_command_would_fail_on(project, section, value, named):
     cfg = json.loads(project.config_path.read_text())
     cfg[section] = value
-    project.config_path.write_text(json.dumps(cfg))
-    project.__dict__.pop("config", None)
+    write_config(project, cfg)
     result = results(project)["config"]
     assert result.status == "fail" and named in result.message

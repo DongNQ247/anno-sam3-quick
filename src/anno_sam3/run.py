@@ -122,7 +122,7 @@ def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) 
         print(f"  {c.name}: {count[i]} box")
     print(f"Failed images: {failed}" + (f" (see {p.errors})" if failed else ""))
     if judge is not None:
-        print(f"Judge tokens: {judge.tokens}")
+        print(f"Judge tokens: {'not reported' if judge.tokens is None else judge.tokens}")
     print(f"Time: {time.monotonic() - start:.1f} s")
     _notices(judge, prompts, threshold)
     return 1 if failed else 0
@@ -158,6 +158,6 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int, threshold: float =
                 break
     print(f"Preview images: {p.preview}")
     if judge is not None:
-        print(f"Judge tokens: {judge.tokens}")
+        print(f"Judge tokens: {'not reported' if judge.tokens is None else judge.tokens}")
     _notices(judge, prompts, threshold)
     return 1 if failed else 0

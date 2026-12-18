@@ -3,7 +3,7 @@ import json
 
 import pytest
 import yaml
-from conftest import PROMPTS_YAML, set_engine
+from conftest import PROMPTS_YAML, set_engine, write_config
 from PIL import Image
 
 from anno_sam3 import config, judge
@@ -26,7 +26,7 @@ def test_sheet_and_prompt_and_scores(project, prompts, image_file):
 
     j = AgentJudge(CFG, prompts, "Label potholes.", ask)
     out = j.ask(project, image_file, boxes(2))
-    assert out == [{"pothole": 0.85}, {"pothole": 0.05}] and j.tokens == 0
+    assert out == [{"pothole": 0.85}, {"pothole": 0.05}] and j.tokens is None
     assert "Label potholes." in seen[0][0] and "sheet.png" in seen[0][0] and set(seen[0][1]) == {"sheet.png"}
     assert "unsure" not in seen[0][0].split("</rules>")[1]  # a class without sam3 is not asked about
     Image.open(io.BytesIO(seen[0][1]["sheet.png"]))
@@ -106,8 +106,7 @@ def test_make_agent_without_command_is_explained(project, prompts):
     set_engine(project, "codex")
     data = json.loads(project.config_path.read_text())
     del data["judge"]["agent"]["commands"]["codex"]
-    project.config_path.write_text(json.dumps(data))
-    project.__dict__.pop("config", None)
+    write_config(project, data)
     with pytest.raises(ValueError, match="codex"):
         judge.make(project, prompts)
 
@@ -150,8 +149,7 @@ def test_agent_cli_failures_reach_run_as_judge_errors(project, prompts, image_fi
     set_engine(project, "codex")
     data = json.loads(project.config_path.read_text())
     data["judge"]["agent"]["commands"]["codex"] = [command, "{prompt}"]
-    project.config_path.write_text(json.dumps(data))
-    project.__dict__.pop("config", None)
+    write_config(project, data)
     made = judge.make(project, prompts)
     with pytest.raises(judge.JudgeError) as e:
         made.ask(project, image_file, boxes(1))

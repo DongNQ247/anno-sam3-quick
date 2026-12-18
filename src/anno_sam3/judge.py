@@ -36,7 +36,7 @@ class JudgeFatal(JudgeError):
 
 
 class Judge(Protocol):
-    tokens: int
+    tokens: int | None
     answered: int
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:

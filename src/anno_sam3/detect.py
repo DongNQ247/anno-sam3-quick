@@ -1,5 +1,7 @@
 """SAM3 on the whole image and its tiles, with the raw boxes cached per image."""
 
+import pickle
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -34,7 +36,12 @@ class Sam3:
         from sam3.model.sam3_image_processor import Sam3Processor
         from sam3.model_builder import build_sam3_image_model
 
-        model = build_sam3_image_model(checkpoint_path=str(self.checkpoint), load_from_HF=False, device=self.device)
+        try:
+            model = build_sam3_image_model(
+                checkpoint_path=str(self.checkpoint), load_from_HF=False, device=self.device
+            )
+        except (pickle.PickleError, EOFError, IndexError, struct.error) as e:
+            raise RuntimeError(f"cannot read SAM3 checkpoint {self.checkpoint}: check the download") from e
         self._processor = Sam3Processor(model, device=self.device, confidence_threshold=FLOOR)
 
     def _autocast(self):

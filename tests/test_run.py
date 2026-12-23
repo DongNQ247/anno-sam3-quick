@@ -521,6 +521,76 @@ def test_unpickling_error_during_run_is_an_error(dataset, monkeypatch, capsys):
     assert len(lines) == 1 and lines[0].startswith("error: ") and "invalid load key" in lines[0]
 
 
+def _install_fake_sam3(monkeypatch, error):
+    import sys
+    import types
+
+    sam3_pkg = types.ModuleType("sam3")
+    sam3_model = types.ModuleType("sam3.model")
+    processor_mod = types.ModuleType("sam3.model.sam3_image_processor")
+    builder_mod = types.ModuleType("sam3.model_builder")
+
+    class FakeProcessor:
+        def __init__(self, model, device, confidence_threshold):
+            pass
+
+    def build_sam3_image_model(checkpoint_path, load_from_HF, device):
+        raise error
+
+    processor_mod.Sam3Processor = FakeProcessor
+    builder_mod.build_sam3_image_model = build_sam3_image_model
+    for name, mod in (
+        ("sam3", sam3_pkg),
+        ("sam3.model", sam3_model),
+        ("sam3.model.sam3_image_processor", processor_mod),
+        ("sam3.model_builder", builder_mod),
+    ):
+        monkeypatch.setitem(sys.modules, name, mod)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["pickle", "eof", "index", "struct", "multiline_pickle"],
+)
+def test_unreadable_checkpoint_in_sam3_load_is_one_short_line(dataset, monkeypatch, capsys, kind):
+    import pickle
+    import struct
+
+    errors_by_kind = {
+        "pickle": pickle.PickleError("bad pickle"),
+        "eof": EOFError("unexpected EOF"),
+        "index": IndexError("index out of range"),
+        "struct": struct.error("unpack requires a buffer"),
+        "multiline_pickle": pickle.UnpicklingError(
+            "Weights only load failed.\nline 2\nline 3\nweights_only=False\nline 5\nline 6"
+        ),
+    }
+    ckpt = dataset.root / "models/sam3.pt"
+    ckpt.write_bytes(b"bad")
+    monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
+    monkeypatch.chdir(dataset.root)
+    _install_fake_sam3(monkeypatch, errors_by_kind[kind])
+
+    assert cli.main(["run"]) == 1
+    lines = capsys.readouterr().err.strip().splitlines()
+    assert len(lines) == 1
+    assert str(ckpt) in lines[0] and "check the download" in lines[0]
+    assert "weights_only" not in lines[0].lower() and "pytorch" not in lines[0].lower() and "line 2" not in lines[0]
+
+
+def test_sam3_load_preserves_cuda_oom_message(dataset, monkeypatch, capsys):
+    ckpt = dataset.root / "models/sam3.pt"
+    ckpt.write_bytes(b"bad")
+    monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
+    monkeypatch.chdir(dataset.root)
+    _install_fake_sam3(monkeypatch, RuntimeError("CUDA out of memory"))
+
+    assert cli.main(["run"]) == 1
+    lines = capsys.readouterr().err.strip().splitlines()
+    assert len(lines) == 1 and "CUDA out of memory" in lines[0]
+    assert "cannot read SAM3 checkpoint" not in lines[0]
+
+
 @pytest.mark.parametrize("offset_mode", ["old_200_head", "new_300_head", "new_500_tail"])
 def test_agent_judge_masks_secret_across_limits_in_run(dataset, monkeypatch, capsys, offset_mode):
     from anno_sam3.agent_judge import AgentJudge

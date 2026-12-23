@@ -112,15 +112,35 @@ def run_init(
     root = Path(root)
     if checkpoint is not None and not interactive and not _exists(root, checkpoint):
         raise ValueError(f"--checkpoint {checkpoint}: no such file")
+    path = root / "config.json"
+    saved = env.read(root)
+    existing = config.Project(root).config if path.is_file() else None
+    if existing is not None:
+        legacy_jev = existing.get("jev")
+        judge_cfg = existing.get("judge")
+        judge_jev = judge_cfg.get("jev") if isinstance(judge_cfg, dict) else None
+        legacy_key_env = legacy_jev.get("key_env") if isinstance(legacy_jev, dict) else None
+        new_key_env = judge_jev.get("key_env") if isinstance(judge_jev, dict) else None
+        if (
+            isinstance(legacy_key_env, str)
+            and legacy_key_env
+            and isinstance(new_key_env, str)
+            and new_key_env
+            and legacy_key_env != new_key_env
+            and legacy_key_env in saved
+        ):
+            raise ValueError(
+                f"config.json has both jev.key_env ({legacy_key_env}) and judge.jev.key_env ({new_key_env}), "
+                f"and .env still sets {legacy_key_env}; remove {legacy_key_env} from .env or remove the old jev "
+                "section from config.json before running init"
+            )
     created, kept = config.init(root)
     for name in created:
         say(f"created {name}")
     for name in kept:
         say(f"kept {name}")
-    path = root / "config.json"
-    cfg = config.Project(root).config
+    cfg = existing if existing is not None else config.Project(root).config
     template = json.loads(config.template("config.json"))
-    saved = env.read(root)
     changed = False
     legacy_jev = cfg.get("jev")
     if isinstance(legacy_jev, dict):

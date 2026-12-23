@@ -213,6 +213,75 @@ def test_init_preserves_legacy_jev_key_env_without_overwriting_new(tmp_path):
     assert "jev" not in cfg and cfg["judge"]["jev"]["key_env"] == "NEW_JEV"
 
 
+@pytest.mark.parametrize(
+    "env_content",
+    [
+        "OLD_JEV=fake_old_secret\nNEW_JEV=fake_new_secret\n",
+        "\ufeffexport OLD_JEV=fake_old_secret\nNEW_JEV=fake_new_secret\n",
+    ],
+)
+def test_init_stops_on_legacy_jev_conflict_with_old_name_in_dotenv(tmp_path, env_content):
+    cfg_bytes = json.dumps(
+        {
+            "jev": {"key_env": "OLD_JEV"},
+            "judge": {"engine": "jev", "jev": {"key_env": "NEW_JEV"}},
+            "sam3": {"device": "cuda"},
+        }
+    ).encode("utf-8")
+    env_bytes = env_content.encode("utf-8")
+    (tmp_path / "config.json").write_bytes(cfg_bytes)
+    (tmp_path / ".env").write_bytes(env_bytes)
+
+    with pytest.raises(ValueError) as exc:
+        setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+
+    msg = str(exc.value)
+    assert "OLD_JEV" in msg and "fake_old_secret" not in msg and "fake_new_secret" not in msg
+    assert ".env" in msg and "jev" in msg and "config.json" in msg
+    assert (tmp_path / "config.json").read_bytes() == cfg_bytes
+    assert (tmp_path / ".env").read_bytes() == env_bytes
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")) == [".env", "config.json"]
+
+
+@pytest.mark.parametrize(
+    "cfg_data, env_content, expected_key_env",
+    [
+        (
+            {
+                "jev": {"key_env": "OLD_JEV"},
+                "judge": {"engine": "jev", "jev": {"key_env": "NEW_JEV"}},
+                "sam3": {"device": "cuda"},
+            },
+            "NEW_JEV=fake_new\n",
+            "NEW_JEV",
+        ),
+        (
+            {
+                "jev": {"key_env": "SAME_JEV"},
+                "judge": {"engine": "jev", "jev": {"key_env": "SAME_JEV"}},
+                "sam3": {"device": "cuda"},
+            },
+            "SAME_JEV=fake_same\n",
+            "SAME_JEV",
+        ),
+        (
+            {
+                "jev": {"key_env": "OLD_JEV"},
+                "sam3": {"device": "cuda"},
+            },
+            "OLD_JEV=fake_old\n",
+            "OLD_JEV",
+        ),
+    ],
+)
+def test_init_migrates_legacy_jev_without_dotenv_conflict(tmp_path, cfg_data, env_content, expected_key_env):
+    (tmp_path / "config.json").write_text(json.dumps(cfg_data), encoding="utf-8")
+    (tmp_path / ".env").write_text(env_content, encoding="utf-8")
+    setup.run_init(tmp_path, None, "none", None, False, ask=boom, secret=boom, say=quiet)
+    cfg = config_of(tmp_path)
+    assert "jev" not in cfg and cfg["judge"]["jev"]["key_env"] == expected_key_env
+
+
 def test_key_is_not_a_cli_option():
     with pytest.raises(SystemExit):
         cli.main(["init", "--gemini-key", "x"])

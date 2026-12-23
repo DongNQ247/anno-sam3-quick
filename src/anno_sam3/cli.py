@@ -30,11 +30,11 @@ def main(argv: list[str] | None = None) -> int:
             "--threshold", type=_threshold, default=run.THRESHOLD, help=f"lowest score kept (default {run.THRESHOLD})"
         )
     args = parser.parse_args(argv)
-    from_dotenv = env.apply(Path.cwd())
-    p = Project(Path.cwd(), from_dotenv)
+    p = Project(Path.cwd())
     try:
+        p = Project(Path.cwd(), env.apply(p.root))
         return _command(args, p)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         return 130
     except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
         print(f"error: {env.mask(str(e), config.key_names(p))}", file=sys.stderr)

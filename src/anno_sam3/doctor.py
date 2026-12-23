@@ -10,7 +10,7 @@ from typing import Literal
 
 from PIL import Image
 
-from anno_sam3 import agent, config, engines, env, files
+from anno_sam3 import agent, config, engines, env, files, run
 from anno_sam3.config import Project
 
 Status = Literal["ok", "warn", "fail"]
@@ -72,12 +72,6 @@ def _engines(p: Project) -> tuple[str, str]:
     return config.compile_config(p)["engine"], config.judge_config(p)["engine"]
 
 
-def _command(cfg: dict, engine: str) -> str:
-    if not isinstance(engine, str):
-        return str(engine)
-    return cfg.get("commands", {}).get(engine, [engine])[0]
-
-
 def _gpu(p, probes):
     available, gib = probes.cuda()
     if not available:
@@ -111,7 +105,7 @@ def _config(p, probes):
 
 def _compile_cli(p, probes):
     cfg = config.compile_config(p)
-    command = _command(cfg, cfg["engine"])
+    command = agent.command(cfg, section="compile")[0]
     if probes.which(command) is None:
         return "fail", f"command {command} not found in PATH (compile.engine {cfg['engine']})"
     return "ok", f"{command}"
@@ -132,7 +126,7 @@ def _judge_cli(p, probes):
     engine = section["engine"]
     if engine not in config.AGENT_ENGINES:
         return "ok", "the chosen judge uses no agent CLI"
-    command = _command(section["agent"], engine)
+    command = agent.command({"engine": engine, "commands": section["agent"]["commands"]}, section="judge")[0]
     if probes.which(command) is None:
         return "fail", f"command {command} not found in PATH (judge.engine {engine})"
     return "ok", command
@@ -149,7 +143,9 @@ def _data(p, probes):
 
 
 def _images(p, probes):
-    count = len(files.images(p.images)) if p.images.is_dir() else 0
+    if not p.images.is_dir():
+        return "fail", "missing datasets/images folder"
+    count = len(files.images(p.images))
     return ("ok", f"{count} images") if count else ("warn", "no images in datasets/images yet")
 
 
@@ -157,7 +153,7 @@ def _prompts(p, probes):
     if not p.prompts_yaml.exists():
         return "warn", "no prompts.yaml yet: run anno-sam3 compile"
     try:
-        config.load_prompts(p)
+        run.labeled(config.load_prompts(p))
     except ValueError as e:
         return "fail", str(e)
     return "ok", "valid"

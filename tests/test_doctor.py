@@ -280,3 +280,26 @@ def test_online_ping_sends_no_project_text(project, monkeypatch, has_prompts):
     doctor.default_probes(project).ping_judge()
     assert len(bodies) == 1
     assert "PRIVATE_RULE" not in bodies[0] and "PRIVATE_DESC" not in bodies[0]
+
+
+def test_doctor_fails_when_the_engine_has_no_command(project):
+    data = json.loads(project.config_path.read_text())
+    del data["compile"]["commands"]["claude"]
+    write_config(project, data)
+    assert status(project, "compile-cli") == "fail"
+
+    data["judge"]["engine"] = "claude"
+    del data["judge"]["agent"]["commands"]["claude"]
+    write_config(project, data)
+    assert status(project, "judge-cli") == "fail"
+
+
+def test_doctor_fails_when_no_class_has_phrases(project):
+    project.prompts_yaml.write_text(PROMPTS_YAML.replace("[good, bad]", "[]"))
+    assert status(project, "prompts") == "fail"
+
+
+def test_missing_image_folder_fails(project):
+    assert status(project, "images") == "warn"  # empty folder stays warn
+    project.images.rmdir()
+    assert status(project, "images") == "fail"

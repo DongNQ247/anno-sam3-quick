@@ -19,6 +19,18 @@ class AgentNotFound(AgentError):
     """The agent CLI executable was not found or could not be launched."""
 
 
+def command(cfg: dict, section: str = "compile") -> list[str]:
+    """The command line of `cfg["engine"]`, or a ValueError naming the missing section."""
+    engine = cfg["engine"]
+    commands = cfg["commands"]
+    if not isinstance(engine, str) or engine not in commands:
+        engine_key, commands_key = (
+            ("judge.engine", "judge.agent.commands") if section == "judge" else ("compile.engine", "compile.commands")
+        )
+        raise ValueError(f"{engine_key} '{engine}' is not in {commands_key}: {', '.join(commands)}")
+    return list(commands[engine])
+
+
 def ask(
     cfg: dict,
     prompt: str,
@@ -30,15 +42,10 @@ def ask(
     """Run the configured CLI in a directory holding only `images` (name -> bytes); return its stdout.
 
     `{image}` in the command becomes the name of the first image; `{prompt}` becomes `prompt`."""
+    cmd, seconds = command(cfg, section), cfg["timeout"]
     engine = cfg["engine"]
-    if not isinstance(engine, str) or engine not in cfg["commands"]:
-        engine_key, commands_key = (
-            ("judge.engine", "judge.agent.commands") if section == "judge" else ("compile.engine", "compile.commands")
-        )
-        raise ValueError(f"{engine_key} '{engine}' is not in {commands_key}: {', '.join(cfg['commands'])}")
-    command, seconds = cfg["commands"][engine], cfg["timeout"]
     first = next(iter(images or {}), "")
-    argv = [part.replace("{image}", first).replace("{prompt}", prompt) for part in command]
+    argv = [part.replace("{image}", first).replace("{prompt}", prompt) for part in cmd]
     hidden = set(hide)
     child_env = {k: v for k, v in os.environ.items() if k not in hidden}
     with tempfile.TemporaryDirectory() as empty:

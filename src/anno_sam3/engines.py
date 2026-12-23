@@ -33,9 +33,8 @@ def make(p: Project, prompts: Prompts, rules: str | None = None) -> Judge | None
 
         return Gemini(section["gemini"], prompts)
     agent = section["agent"]
-    if engine not in agent["commands"]:
-        raise ValueError(f"judge.engine '{engine}' is not in judge.agent.commands: {', '.join(agent['commands'])}")
     cfg = {"engine": engine, "timeout": agent["timeout"], "retries": agent["retries"], "commands": agent["commands"]}
+    agent_cli.command(cfg, section="judge")
 
     def ask(prompt: str, files: dict[str, bytes]) -> str:
         try:

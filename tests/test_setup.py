@@ -322,3 +322,16 @@ def test_init_tightens_an_existing_env_file(tmp_path, monkeypatch):
         os.environ.pop("GEMINI_API_KEY", None)
     assert stat.S_IMODE(env_path.stat().st_mode) == 0o600
     assert env_path.read_text() == "GEMINI_API_KEY=existing\n"
+
+
+def test_ctrl_d_ends_init(tmp_path, monkeypatch):
+    import io
+    import sys
+
+    class EofTty(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "stdin", EofTty(""))
+    assert cli.main(["init"]) == 130

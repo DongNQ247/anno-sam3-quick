@@ -142,3 +142,11 @@ def test_absent_or_null_ignore_and_describe_use_defaults():
             data["classes"][0]["describe"] = None
         parsed = parse_prompts(data, {0: "pothole", 3: "unsure"})
         assert parsed.ignore == [] and parsed.classes[0].describe == ""
+
+
+def test_unreadable_dotenv_is_one_line_error(project, monkeypatch, capsys):
+    (project.root / ".env").write_bytes("A=1\n".encode("utf-16"))
+    monkeypatch.chdir(project.root)
+    assert cli.main(["doctor"]) == 1
+    err = capsys.readouterr().err
+    assert ".env" in err and "Traceback" not in err and len(err.strip().splitlines()) == 1

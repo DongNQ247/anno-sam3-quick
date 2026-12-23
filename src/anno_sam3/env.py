@@ -21,7 +21,12 @@ def read(root: Path) -> dict[str, str]:
     path = Path(root) / ".env"
     if not path.is_file():
         return {}
-    pairs = (_split(line) for line in path.read_text(encoding="utf-8").splitlines())
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError) as e:
+        reason = " ".join(str(e).split())
+        raise ValueError(f"cannot read .env: {reason}") from None
+    pairs = (_split(line) for line in text.splitlines())
     return dict(pair for pair in pairs if pair)
 
 
@@ -53,16 +58,20 @@ def save(root: Path, updates: dict[str, str]) -> None:
     path = Path(root) / ".env"
     lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     pending = dict(updates)
-    for n, line in enumerate(lines):
+    out: list[str] = []
+    for line in lines:
         pair = _split(line)
-        if pair and pair[0] in pending:
-            lines[n] = f"{pair[0]}={pending.pop(pair[0])}"
-    lines += [f"{key}={value}" for key, value in pending.items()]
+        if pair and pair[0] in updates:
+            if pair[0] in pending:
+                out.append(f"{pair[0]}={pending.pop(pair[0])}")
+            continue
+        out.append(line)
+    out += [f"{key}={value}" for key, value in pending.items()]
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".env.", suffix=".tmp", dir=path.parent)  # mkstemp creates it as 0600
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+            f.write("\n".join(out) + "\n")
         os.replace(tmp, path)
     finally:
         Path(tmp).unlink(missing_ok=True)

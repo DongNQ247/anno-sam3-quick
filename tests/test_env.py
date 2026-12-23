@@ -46,6 +46,16 @@ def test_mask_survives_a_broken_config(project):
     assert config.key_names(project) == {"TYPESAFE_API_KEY", "GEMINI_API_KEY"}
 
 
+def test_save_removes_duplicate_lines(tmp_path):
+    env_path = tmp_path / ".env"
+    env_path.write_text("A=1\n# c\nB=2\nA=3\n")
+    env.save(tmp_path, {"A": "9"})
+    lines = env_path.read_text().splitlines()
+    assert sum(line.startswith("A=") for line in lines) == 1
+    assert env.read(tmp_path)["A"] == "9"
+    assert "# c" in lines and "B=2" in lines
+
+
 def test_checkpoint_path(project, monkeypatch):
     monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
     assert config.checkpoint_path(project) == project.root / "models/sam3.pt"

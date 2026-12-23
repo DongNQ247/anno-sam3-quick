@@ -249,3 +249,35 @@ def test_agent_cache_ignores_describe_and_other(project, prompts, image_file):
     assert len(calls) == 1
     AgentJudge(CFG, changed, "rule two", ask).ask(project, image_file, boxes(1))
     assert len(calls) == 2
+
+
+def test_sheet_tiles_are_numbered_from_one(prompts):
+    from PIL import ImageDraw
+
+    img = Image.new("RGB", (400, 400), "white")
+    j = AgentJudge(CFG, prompts, "r", lambda p, f: "")
+    sheet = Image.open(io.BytesIO(j._sheet(img, [(10.0, 10.0, 50.0, 50.0), (100.0, 100.0, 150.0, 150.0)])))
+
+    def badge(label):
+        tile = Image.new("RGB", (40, 28), "black")
+        ImageDraw.Draw(tile).text((8, 7), label, fill="white")
+        return tile.tobytes()
+
+    assert sheet.crop((0, 0, 40, 28)).tobytes() == badge("1")
+    assert sheet.crop((0, 0, 40, 28)).tobytes() != badge("0")
+    assert sheet.crop((336, 0, 376, 28)).tobytes() == badge("2")
+
+
+def test_bool_score_is_a_bad_agent_reply(project, prompts, image_file):
+    with pytest.raises(AgentJudgeError):
+        AgentJudge({**CFG, "retries": 0}, prompts, "r", lambda p, f: '{"1": {"pothole": true}}').ask(
+            project, image_file, boxes(1)
+        )
+
+
+def test_agent_judge_counts_answered_batches(project, prompts, image_file):
+    reply = json.dumps({str(i + 1): {"pothole": 50} for i in range(12)})
+    j = AgentJudge(CFG, prompts, "r", lambda p, f: reply)
+    assert j.answered == 0
+    j.ask(project, image_file, boxes(13))
+    assert j.answered == 2

@@ -332,6 +332,79 @@ def test_preview_count_must_be_positive(dataset, monkeypatch, n):
     assert e.value.code == 2 and sam.loads == 0
 
 
+def test_run_drops_overlapping_box_of_another_class(dataset):
+    two = parse_prompts(
+        yaml.safe_load(
+            """
+classes:
+  0: {name: c0, sam3: [p0], describe: d0}
+  1: {name: c1, sam3: [p1], describe: d1}
+ignore_classes: []
+other: background
+"""
+        ),
+        {0: "c0", 1: "c1"},
+    )
+
+    def overlapping(image, phrase):
+        if image.size != (1000, 500):
+            return []
+        if phrase == "p0":
+            return [(0.9, (100.0, 100.0, 200.0, 200.0))]
+        return [(0.6, (105.0, 105.0, 205.0, 205.0))]  # IoU ~ 0.82
+
+    assert run(dataset, FakeSam(overlapping), None, two) == 0
+    lines = label_of(dataset, "a.png").read_text().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("0 ")
+
+
+def test_box_at_judge_floor_is_sent_to_judge(dataset):
+    def exact_floor(image, phrase):
+        return [(0.3, (100.0, 100.0, 150.0, 150.0))] if phrase == "good" and image.size == (1000, 500) else []
+
+    judge = FakeJudge()
+    detect_image(dataset, FakeSam(exact_floor), judge, dataset.images / "a.png", PROMPTS, 0.5)
+    assert judge.asked == [(100.0, 100.0, 150.0, 150.0)]
+
+
+def test_box_past_image_edge_is_clamped_to_unit_square(dataset):
+    def outside(image, phrase):
+        if phrase != "good" or image.size != (1000, 500):
+            return []
+        return [(0.9, (-100.0, -50.0, 200.0, 300.0)), (0.9, (800.0, 300.0, 1200.0, 600.0))]
+
+    assert run(dataset, FakeSam(outside), None, PROMPTS) == 0
+    assert label_of(dataset, "a.png").read_text().splitlines() == [
+        "0 0.100000 0.300000 0.200000 0.600000",
+        "0 0.900000 0.800000 0.200000 0.400000",
+    ]
+
+
+def test_exif_orientation_6_uses_rotated_size(project):
+    for f in project.images.iterdir():
+        f.unlink()
+    img = Image.new("RGB", (400, 200), "black")
+    exif = Image.Exif()
+    exif[274] = 6
+    img.save(project.images / "rot.jpg", exif=exif.tobytes())
+
+    def rotated_box(image, phrase):
+        return [(0.9, (20.0, 40.0, 100.0, 240.0))] if phrase == "good" and image.size == (200, 400) else []
+
+    assert run(project, FakeSam(rotated_box), None, PROMPTS) == 0
+    assert label_of(project, "rot.jpg").read_text() == "0 0.300000 0.350000 0.400000 0.500000\n"
+
+
+def test_label_created_during_run_is_kept(dataset):
+    def create_midway(image, phrase):
+        if not label_of(dataset, "a.png").exists():
+            label_of(dataset, "a.png").write_text("concurrent\n")
+        return finds_square(image, phrase)
+
+    assert run(dataset, FakeSam(create_midway), None, PROMPTS) == 0
+    assert label_of(dataset, "a.png").read_text() == "concurrent\n"
+
+
 def test_image_without_a_request_keeps_the_streak(dataset, capsys):
     square_image(dataset.images / "b.png", square=False)  # no box, no request
     many(dataset, 2)

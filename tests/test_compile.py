@@ -271,3 +271,37 @@ def test_compile_requires_describe(project, mode):
     if mode in ("absent", "null"):
         project.prompts_yaml.write_text(text)
         assert load_prompts(project).classes[0].describe == ""
+
+
+def test_timeout_stops_agent_grandchild(project, tmp_path):
+    import os
+    import signal
+    import time
+
+    pid_file = tmp_path / "grandchild.pid"
+    child_code = (
+        "import pathlib, subprocess, sys, time; "
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(p.pid)); "
+        "time.sleep(60)"
+    )
+    use_command(project, child_code, timeout=1)
+    with pytest.raises(AgentError, match="longer than"):
+        agent.ask(config.compile_config(project), "x", hide=())
+    pid = int(pid_file.read_text())
+
+    def alive(p):
+        try:
+            with open(f"/proc/{p}/stat", encoding="utf-8") as f:
+                return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except FileNotFoundError:
+            return False
+
+    try:
+        deadline = time.monotonic() + 2.0
+        while alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not alive(pid), f"grandchild {pid} survived timeout"
+    finally:
+        if alive(pid):
+            os.kill(pid, signal.SIGKILL)

@@ -208,3 +208,10 @@ def test_bad_probability_is_not_cached(project, image_file):
         Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
     out = Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
     assert len(client.batches) == 2 and out[0]["pothole"] == 0.08
+
+
+def test_jev_counts_answered_batches(project, image_file):
+    j = Jev(CFG, PROMPTS, FakeJevClient())
+    assert j.answered == 0
+    j.ask(project, image_file, boxes(11))
+    assert j.answered == 2

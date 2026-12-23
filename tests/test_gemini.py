@@ -183,3 +183,10 @@ def test_truncated_reply_is_retried(prompts, monkeypatch):
     with pytest.raises(GeminiError):
         Gemini({**CFG, "retries": 2}, prompts, sleep=lambda s: None)._call({"model": "m"})
     assert len(calls) == 3
+
+
+def test_gemini_counts_answered_batches(project, prompts, image_file):
+    g = Gemini(CFG, prompts, post=ok)
+    assert g.answered == 0
+    g.ask(project, image_file, boxes(11))
+    assert g.answered == 2

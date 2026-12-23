@@ -86,3 +86,12 @@ def test_sparse_complete_probabilities_fill_missing_with_zero():
         {"answers": {"c0": {"probabilities": {"other": 1.0}}}}, ["c0"], ["pothole", "unsure", "other"]
     )
     assert out == [{"pothole": 0.0, "unsure": 0.0, "other": 1.0}]
+
+
+def test_crop_red_frame_lies_on_the_box():
+    out = crop(Image.new("RGB", (1000, 1000), "black"), (480, 480, 520, 520))
+    # side=256, left=top=372, zoom=448/256=1.75 -> box 189..259, frame +/-2 -> 187..261 (width 2)
+    red_x = [x for x in range(448) if out.getpixel((x, 224)) == judge.RED]
+    red_y = [y for y in range(448) if out.getpixel((224, y)) == judge.RED]
+    assert red_x == [187, 188, 260, 261]
+    assert red_y == [187, 188, 260, 261]

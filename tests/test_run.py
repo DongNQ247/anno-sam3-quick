@@ -491,6 +491,21 @@ def test_eof_during_run_is_an_error(dataset, monkeypatch, capsys):
     assert len(lines) == 1 and lines[0].startswith("error: ") and len(lines[0]) > len("error: ")
 
 
+def test_unpickling_error_during_run_is_an_error(dataset, monkeypatch, capsys):
+    import pickle
+
+    class BadCheckpointSam(FakeSam):
+        def load(self):
+            raise pickle.UnpicklingError("invalid load key")
+
+    monkeypatch.chdir(dataset.root)
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: BadCheckpointSam())
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    lines = err.strip().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error: ") and "invalid load key" in lines[0]
+
+
 @pytest.mark.parametrize("offset_mode", ["old_200_head", "new_300_head", "new_500_tail"])
 def test_agent_judge_masks_secret_across_limits_in_run(dataset, monkeypatch, capsys, offset_mode):
     from anno_sam3.agent_judge import AgentJudge

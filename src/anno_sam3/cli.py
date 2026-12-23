@@ -1,6 +1,7 @@
 """Commands."""
 
 import argparse
+import pickle
 import sys
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         message = str(e) or "unexpected end of file (damaged file, such as sam3.pt)"
         print(f"error: {env.mask(message, config.key_names(p))}", file=sys.stderr)
         return 1
-    except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
+    except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError, pickle.PickleError) as e:
         print(f"error: {env.mask(str(e), config.key_names(p))}", file=sys.stderr)
         return 1
 

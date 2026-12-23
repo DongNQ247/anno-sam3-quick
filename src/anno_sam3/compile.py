@@ -11,7 +11,7 @@ from anno_sam3 import config, files
 from anno_sam3.config import Project, Prompts
 
 _FENCE = re.compile(
-    r"^[ \t]*(`{3,})[^\n`]*\r?\n(.*?)(?:^[ \t]*\1[ \t]*\r?$|\Z)",
+    r"^[ \t]*(`{3,})[^\n`]*\r?\n(.*?)(?:^[ \t]*\1`*[ \t]*\r?$|\Z)",
     re.DOTALL | re.MULTILINE,
 )
 

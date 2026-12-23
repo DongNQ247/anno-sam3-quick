@@ -245,6 +245,7 @@ def test_agent_keeps_a_key_exported_in_the_shell(project, prompts, image_file, t
         "Here:\n```YAML\n" + GOOD + "\n```",
         "Prose first.\n```text\nnot yaml: [\n```\n```yaml\n" + GOOD + "\n```",
         "Here:\n```yaml\n" + GOOD,
+        "Here:\n```yaml\n" + GOOD + "\n````",
         "Here:\n  ```yaml\n" + "\n".join("  " + line for line in GOOD.splitlines()) + "\n  ```",
     ],
 )

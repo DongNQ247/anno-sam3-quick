@@ -111,7 +111,7 @@ thêm token cho judge. `run` không ghi đè file label. Để gán label lại 
 
 | Key | Giá trị | Ghi chú |
 |---|---|---|
-| `compile.engine` | `claude` (mặc định), `codex`, `agy` | Một agent CLI đã đăng nhập sẵn; dòng lệnh nằm trong `compile.commands` |
+| `compile.engine` | `claude` (mặc định), `codex`, `agy` | Một agent CLI đã đăng nhập sẵn; dòng lệnh nằm trong `compile.commands`. Có thể dùng tên tự thêm, miễn là tên đó có dòng lệnh trong `compile.commands` |
 | `judge.engine` | `none` (mặc định), `jev`, `gemini`, `claude`, `codex`, `agy` | Judge chấm box. `none` không gửi ảnh ra ngoài và không tốn token khi gán label |
 
 | `judge.engine` | Cách hoạt động | Yêu cầu | Kết quả đo |

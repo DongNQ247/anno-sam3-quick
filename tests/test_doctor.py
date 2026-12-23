@@ -184,3 +184,22 @@ def test_config_check_fails_on_what_a_command_would_fail_on(project, section, va
     write_config(project, cfg)
     result = results(project)["config"]
     assert result.status == "fail" and named in result.message
+
+
+def test_hand_added_compile_engine_is_accepted(project):
+    data = json.loads(project.config_path.read_text())
+    data["compile"]["engine"] = "mine"
+    data["compile"]["commands"]["mine"] = ["mycli", "{prompt}"]
+    write_config(project, data)
+    result = results(project)
+    assert result["config"].status == "ok" and "mine" in result["config"].message
+    assert result["compile-cli"].status == "ok" and result["compile-cli"].message == "mycli"
+
+
+@pytest.mark.parametrize("engine", ["nowhere", [], 123])
+def test_compile_engine_found_nowhere_fails(project, engine):
+    data = json.loads(project.config_path.read_text())
+    data["compile"]["engine"] = engine
+    write_config(project, data)
+    result = results(project)["config"]
+    assert result.status == "fail" and "invalid compile.engine" in result.message

@@ -102,8 +102,9 @@ def _config(p, probes):
         )
     config.sam3_config(p)
     compile_engine, judge_engine = _engines(p)  # judge_config explains a project that has no judge section
-    if compile_engine not in config.AGENT_ENGINES:
-        return "fail", f"invalid compile.engine '{compile_engine}', choose one of {', '.join(config.AGENT_ENGINES)}"
+    compile_engines = list(dict.fromkeys([*config.AGENT_ENGINES, *config.compile_config(p)["commands"]]))
+    if compile_engine not in compile_engines:
+        return "fail", f"invalid compile.engine '{compile_engine}', choose one of {', '.join(compile_engines)}"
     if judge_engine not in config.JUDGE_ENGINES:
         return "fail", f"invalid judge.engine '{judge_engine}', choose one of {', '.join(config.JUDGE_ENGINES)}"
     return "ok", f"compile.engine {compile_engine}, judge.engine {judge_engine}"

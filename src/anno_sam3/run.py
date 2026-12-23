@@ -10,7 +10,7 @@ from PIL import ImageDraw, ImageFont
 from anno_sam3 import config, env, files
 from anno_sam3.config import ClassPrompt, Project, Prompts
 from anno_sam3.detect import image_size, load_image, raw
-from anno_sam3.geometry import Det, cross_class, merge
+from anno_sam3.geometry import Box, Det, cross_class, merge
 from anno_sam3.judge import JUDGE_FLOOR, JudgeError, JudgeFatal
 
 THRESHOLD = 0.4
@@ -25,18 +25,16 @@ class _JudgeHealth:
         self.answered = judge.answered if judge is not None else 0
         self.streak = 0
 
-    def _sync(self) -> None:
+    def succeeded(self) -> None:
         if self.judge is not None and self.judge.answered > self.answered:
             self.answered = self.judge.answered
             self.streak = 0
 
-    def succeeded(self) -> None:
-        self._sync()
-
     def failed(self, error: Exception) -> str | None:
         if isinstance(error, JudgeFatal):
             return f"the judge cannot work: {error}"
-        self._sync()
+        if self.judge is not None and self.judge.answered > self.answered:
+            self.answered = self.judge.answered
         if not isinstance(error, JudgeError):
             return None
         self.streak += 1
@@ -56,13 +54,20 @@ def labeled(prompts: Prompts) -> dict[int, ClassPrompt]:
 def detect_image(p: Project, sam, judge, path: Path, prompts: Prompts, threshold: float) -> list[tuple[int, Det]]:
     classes = labeled(prompts)
     boxes = raw(p, sam, path, {phrase for c in classes.values() for phrase in c.sam3})
-    found: list[tuple[int, Det]] = []
+    per_class: dict[int, list[Det]] = {}
     for i, c in classes.items():
         dets = merge([d for phrase in c.sam3 for d in boxes[phrase]])
+        per_class[i] = [d for d in dets if d[0] >= JUDGE_FLOOR] if judge is not None else dets
+    scores: dict[Box, dict[str, float]] = {}
+    if judge is not None:
+        unique = list(dict.fromkeys(box for dets in per_class.values() for _, box in dets))
+        if unique:
+            scores = dict(zip(unique, judge.ask(p, path, unique), strict=True))
+    found: list[tuple[int, Det]] = []
+    for i, c in classes.items():
+        dets = per_class[i]
         if judge is not None:
-            dets = [d for d in dets if d[0] >= JUDGE_FLOOR]
-            answers = judge.ask(p, path, [box for _, box in dets]) if dets else []
-            dets = [(0.5 * s + 0.5 * a[c.name], box) for (s, box), a in zip(dets, answers, strict=True)]
+            dets = [(0.5 * s + 0.5 * scores[box][c.name], box) for s, box in dets]
         found += [(i, d) for d in dets if d[0] >= threshold]
     return cross_class(found)
 

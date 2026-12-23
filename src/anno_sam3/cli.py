@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
         "--force", action="store_true", help="overwrite prompts.yaml"
     )
     preview = commands.add_parser("preview", help="draw boxes of the first N images, no labels")
-    preview.add_argument("n", type=int)
+    preview.add_argument("n", type=_positive)
     label = commands.add_parser("run", help="label every image that has no label file")
     for command in (preview, label):
         command.add_argument(
@@ -39,6 +39,13 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
         print(f"error: {env.mask(str(e), config.key_names(p))}", file=sys.stderr)
         return 1
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
 
 
 def _threshold(text: str) -> float:

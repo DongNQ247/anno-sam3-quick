@@ -195,11 +195,141 @@ def test_success_resets_the_streak(dataset):
     assert errors(dataset) == 4 and len(list(dataset.labels.glob("*.txt"))) == 3  # two images and empty.png
 
 
-def test_partial_success_restarts_the_streak_at_one(dataset):
+def test_partly_answered_images_still_count_as_failures(dataset, capsys):
     many(dataset, 3)
     script = [JudgeError("x"), JudgeError("x"), (True, JudgeError("x")), JudgeError("x"), None, None]
-    run(dataset, FakeSam(finds_square), Broken(script), PROMPTS)
-    assert errors(dataset) == 4
+    assert run(dataset, FakeSam(finds_square), Broken(script), PROMPTS) == 1
+    assert errors(dataset) == 3 and "3 images in a row" in capsys.readouterr().out
+
+
+def test_failures_in_a_later_batch_stop_the_run(dataset, capsys):
+    from anno_sam3.gemini import Gemini, GeminiHttpError
+
+    many(dataset, 2)  # a, b, c, m0, m1 have boxes; empty has none (5 images with boxes)
+
+    def nine_boxes(image, phrase):
+        if phrase != "good" or image.getbbox() is None:
+            return []
+        return [(0.9, (10.0 * i, 10.0, 10.0 * i + 20, 30.0)) for i in range(9)]
+
+    def post(body):
+        if len(body["questions"]) == 1:
+            raise GeminiHttpError(400)
+        answers = {k: {"probabilities": {"pothole": 0.9, "unsure": 0.0, "other": 0.1}} for k in body["questions"]}
+        return {"answers": answers, "usage": {"total_input_tokens": 10}}
+
+    cfg = {"model": "gemini-decision-1", "key_env": "GEMINI_API_KEY", "timeout": 5, "retries": 0}
+    g = Gemini(cfg, PROMPTS, post=post, sleep=lambda s: None)
+    assert run(dataset, FakeSam(nine_boxes), g, PROMPTS) == 1
+    assert errors(dataset) == 3 and "3 images in a row" in capsys.readouterr().out
+
+
+def test_success_without_a_request_after_a_partial_failure_keeps_the_streak(dataset, capsys):
+    square_image(dataset.images / "c.png", square=False)  # no boxes, succeeds without a judge request
+    many(dataset, 2)  # a, b, c(empty), empty, m0, m1
+    script = [JudgeError("x"), (True, JudgeError("x")), JudgeError("x"), None]
+    assert run(dataset, FakeSam(finds_square), Broken(script), PROMPTS) == 1
+    assert errors(dataset) == 3 and "3 images in a row" in capsys.readouterr().out
+
+
+def test_judge_is_asked_once_per_image(dataset):
+    three = parse_prompts(
+        yaml.safe_load(
+            """
+classes:
+  0: {name: c0, sam3: [p0], describe: d0}
+  1: {name: c1, sam3: [p1], describe: d1}
+  2: {name: c2, sam3: [p2], describe: d2}
+ignore_classes: []
+other: background
+"""
+        ),
+        {0: "c0", 1: "c1", 2: "c2"},
+    )
+    by_phrase = {
+        "p0": [(0.8, (10.0, 10.0, 40.0, 40.0)), (0.8, (100.0, 10.0, 130.0, 40.0))],
+        "p1": [(0.8, (200.0, 10.0, 230.0, 40.0)), (0.8, (300.0, 10.0, 330.0, 40.0))],
+        "p2": [(0.8, (400.0, 10.0, 430.0, 40.0)), (0.8, (500.0, 10.0, 530.0, 40.0))],
+    }
+
+    def multi(image, phrase):
+        return by_phrase[phrase] if image.size == (1000, 500) else []
+
+    calls = []
+
+    class RecordingJudge(FakeJudge):
+        def ask(self, p, path, boxes):
+            calls.append(list(boxes))
+            out = []
+            for box in boxes:
+                cls = int(box[0] // 200)
+                out.append({"c0": 1.0 if cls == 0 else 0.0, "c1": 1.0 if cls == 1 else 0.0,
+                            "c2": 1.0 if cls == 2 else 0.0})
+            return out
+
+    dets = detect_image(dataset, FakeSam(multi), RecordingJudge(), dataset.images / "a.png", three, 0.5)
+    assert len(calls) == 1 and len(calls[0]) == 6
+    assert sorted((cls, round(s, 2)) for cls, (s, _) in dets) == [(0, 0.9), (0, 0.9), (1, 0.9), (1, 0.9), (2, 0.9),
+                                                                    (2, 0.9)]
+
+
+def test_box_shared_by_two_classes(dataset, monkeypatch):
+    from anno_sam3.judge import ask_cached
+
+    two = parse_prompts(
+        yaml.safe_load(
+            """
+classes:
+  0: {name: c0, sam3: [p0], describe: d0}
+  1: {name: c1, sam3: [p1], describe: d1}
+ignore_classes: []
+other: background
+"""
+        ),
+        {0: "c0", 1: "c1"},
+    )
+    shared = (100.0, 100.0, 150.0, 150.0)
+
+    def same_box(image, phrase):
+        return [(0.6, shared)] if image.size == (1000, 500) else []
+
+    asks, sent = [], []
+
+    class CachedJudge(FakeJudge):
+        def ask(self, p, path, boxes):
+            asks.append(list(boxes))
+
+            def send(img, part):
+                sent.append(list(part))
+                return [{"c0": 0.9, "c1": 0.2} for _ in part]
+
+            return ask_cached(p, path, boxes, ".shared.json", "sig", send)
+
+    monkeypatch.setattr("anno_sam3.run.cross_class", lambda items: items)
+    dets = detect_image(dataset, FakeSam(same_box), CachedJudge(), dataset.images / "a.png", two, 0.1)
+    assert asks == [[shared]] and sent == [[shared]]
+    assert [(cls, round(score, 2)) for cls, (score, _) in dets] == [(0, 0.75), (1, 0.4)]
+
+
+def test_no_candidate_box_means_no_judge_call(dataset):
+    class NeverCalled(FakeJudge):
+        def ask(self, p, path, boxes):
+            raise AssertionError("judge must not be called")
+
+    def weak(image, phrase):
+        return [(0.2, (10.0, 10.0, 40.0, 40.0))] if phrase == "good" else []
+
+    assert detect_image(dataset, FakeSam(weak), NeverCalled(), dataset.images / "a.png", PROMPTS, 0.4) == []
+
+
+@pytest.mark.parametrize("n", ["-1", "0"])
+def test_preview_count_must_be_positive(dataset, monkeypatch, n):
+    sam = FakeSam(finds_square)
+    monkeypatch.chdir(dataset.root)
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: sam)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["preview", n])
+    assert e.value.code == 2 and sam.loads == 0
 
 
 def test_image_without_a_request_keeps_the_streak(dataset, capsys):

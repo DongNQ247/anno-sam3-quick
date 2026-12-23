@@ -177,3 +177,16 @@ def test_connection_failure_waits_then_succeeds(project, image_file):
     waits = []
     assert len(Jev(CFG, PROMPTS, DropsOnce(), waits.append).ask(project, image_file, boxes(2))) == 2
     assert waits == [30]
+
+
+def test_each_wait_is_announced(project, image_file, capsys):
+    client = server((503, {}), (429, {"retry-after": "7"}), (500, {}), sent=[])
+    with pytest.raises(JevError):
+        Jev(CFG, PROMPTS, client, [].append).ask(project, image_file, boxes(1))
+    assert capsys.readouterr().out == "Jev: HTTP 503, retrying in 30 s\nJev: HTTP 429, retrying in 7 s\n"
+
+
+def test_a_wait_after_a_lost_connection_is_announced(project, image_file, capsys):
+    with pytest.raises(JevError):
+        Jev({**CFG, "retries": 1}, PROMPTS, FailingJevClient(), [].append).ask(project, image_file, boxes(1))
+    assert capsys.readouterr().out == "Jev: no answer, retrying in 30 s\n"

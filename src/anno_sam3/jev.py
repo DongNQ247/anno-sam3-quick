@@ -96,7 +96,11 @@ class Jev:
                 except TypeSafeError as e:
                     if not _retryable(e) or attempt == self.cfg["retries"]:
                         raise
-                    self._sleep(_wait(e, attempt + 1))
+                    seconds = _wait(e, attempt + 1)
+                    status = getattr(e, "status", None)
+                    reason = f"HTTP {status}" if status else "no answer"
+                    print(f"Jev: {reason}, retrying in {seconds:.0f} s", flush=True)
+                    self._sleep(seconds)
             usage = data.get("usage") or {}
             self.tokens += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
             out = probabilities(data, questions, self.names)

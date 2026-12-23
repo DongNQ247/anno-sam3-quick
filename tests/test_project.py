@@ -120,6 +120,7 @@ def test_gapped_class_ids_still_load(project):
     [
         ("defaults: &d {train: train/images, val: val/images}\n<<: *d\ntrain: local/train\nnames: [cat]\n", {0: "cat"}),
         ("base: &base {0: cat, 1: dog}\nnames: {<<: *base, 1: bird}\n", {0: "cat", 1: "bird"}),
+        ("base: &base {0: cat}\nnames: {<<: *base, 0: dog}\n", {0: "dog"}),
         ("a: &a {0: cat}\nb: &b {<<: *a, 1: dog}\nnames: *b\nz: {<<: *b}\n", None),
         ("a: &a {0: cat}\nb: &b {<<: *a, 0: bird, 1: dog}\nnames: {<<: *b, 1: fish}\n", None),
         ("train: a\ntrain: b\nnames: [cat]\n", {0: "cat"}),
@@ -144,6 +145,10 @@ def test_data_yaml_allows_merges_and_non_names_duplicates(project, text, expecte
         "base: &b {2: fish}\nnames: {<<: *b, 0: cat, false: dog}\n",
         "base: &b {2: fish}\nnames: {<<: *b, 1: a, 1.0: b}\n",
         "base: &b {2: fish}\nnames: {<<: *b, 0: cat, 0: dog}\n",
+        "base: &base {0: cat}\nnames: {<<: *base, false: dog}\n",
+        "base: &base {0: cat}\nnames: {<<: *base, 0.0: dog}\n",
+        "base: &base {0: cat}\nnames: {<<: *base, -1: dog}\n",
+        'base: &base {0: cat}\nnames: {<<: *base, "0": dog}\n',
     ],
 )
 def test_bad_names_duplicates_via_alias_or_merge(project, text):

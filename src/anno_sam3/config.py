@@ -70,6 +70,13 @@ def _check_names_keys(loader: yaml.SafeLoader, node: yaml.MappingNode, seen: set
                 key_node.start_mark,
             )
         keys.add(key)
+        if type(key) is not int or key < 0:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                f"class id {key!r} must be an integer >= 0",
+                key_node.start_mark,
+            )
     for target in _merge_targets(node):
         _check_names_keys(loader, target, seen)
 

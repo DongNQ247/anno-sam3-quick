@@ -131,8 +131,8 @@ def run_init(
         ):
             raise ValueError(
                 f"config.json has both jev.key_env ({legacy_key_env}) and judge.jev.key_env ({new_key_env}), "
-                f"and .env still sets {legacy_key_env}; remove {legacy_key_env} from .env or remove the old jev "
-                "section from config.json before running init"
+                f"and .env still sets {legacy_key_env}; remove {legacy_key_env} from .env, then run init again "
+                "(without the old jev section, the agent CLI would receive that key)"
             )
     created, kept = config.init(root)
     for name in created:

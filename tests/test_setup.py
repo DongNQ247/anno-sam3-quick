@@ -218,6 +218,7 @@ def test_init_preserves_legacy_jev_key_env_without_overwriting_new(tmp_path):
     [
         "OLD_JEV=fake_old_secret\nNEW_JEV=fake_new_secret\n",
         "\ufeffexport OLD_JEV=fake_old_secret\nNEW_JEV=fake_new_secret\n",
+        "OLD_JEV=fake_old_secret\n",
     ],
 )
 def test_init_stops_on_legacy_jev_conflict_with_old_name_in_dotenv(tmp_path, env_content):
@@ -237,10 +238,89 @@ def test_init_stops_on_legacy_jev_conflict_with_old_name_in_dotenv(tmp_path, env
 
     msg = str(exc.value)
     assert "OLD_JEV" in msg and "fake_old_secret" not in msg and "fake_new_secret" not in msg
-    assert ".env" in msg and "jev" in msg and "config.json" in msg
+    assert ".env" in msg and "remove OLD_JEV from .env" in msg
+    assert "or remove" not in msg.lower() and "remove the old jev" not in msg.lower()
     assert (tmp_path / "config.json").read_bytes() == cfg_bytes
     assert (tmp_path / ".env").read_bytes() == env_bytes
     assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")) == [".env", "config.json"]
+
+
+def test_init_after_removing_legacy_jev_key_hides_keys_from_compile_child(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    dump = tmp_path / "env.json"
+    good_yaml = (
+        "classes:\n"
+        '  0: {name: pothole, sam3: [pothole], describe: "Hole."}\n'
+        "ignore_classes: []\n"
+        'other: "Background."\n'
+    )
+    dump_code = (
+        "import json, os, pathlib; "
+        f"pathlib.Path({str(dump)!r}).write_text(json.dumps({{"
+        "'OLD_JEV': os.environ.get('OLD_JEV'), "
+        "'NEW_JEV': os.environ.get('NEW_JEV'), "
+        "'has_PATH': 'PATH' in os.environ"
+        "})); "
+        f"print({good_yaml!r})"
+    )
+    (tmp_path / "datasets").mkdir()
+    (tmp_path / "datasets/data.yaml").write_text("names: {0: pothole}\n", encoding="utf-8")
+    (tmp_path / "label.md").write_text("Label potholes.\n", encoding="utf-8")
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "jev": {"key_env": "OLD_JEV"},
+                "judge": {"engine": "jev", "jev": {"key_env": "NEW_JEV"}},
+                "sam3": {"device": "cpu"},
+                "compile": {
+                    "engine": "fake",
+                    "timeout": 20,
+                    "retries": 0,
+                    "commands": {"fake": [sys.executable, "-c", dump_code, "{prompt}"]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / ".env").write_text("OLD_JEV=fake_old_secret\nNEW_JEV=fake_new_secret\n", encoding="utf-8")
+    child_env = {k: v for k, v in os.environ.items() if k not in ("OLD_JEV", "NEW_JEV")}
+
+    refused = subprocess.run(
+        [sys.executable, "-m", "anno_sam3.cli", "init", "--no-input"],
+        cwd=tmp_path,
+        env=child_env,
+        capture_output=True,
+        text=True,
+    )
+    assert refused.returncode == 1
+    assert "OLD_JEV" in refused.stderr and ".env" in refused.stderr
+    assert "or remove" not in refused.stderr.lower() and "remove the old jev" not in refused.stderr.lower()
+    assert "fake_old_secret" not in refused.stderr and "fake_new_secret" not in refused.stderr
+
+    (tmp_path / ".env").write_text("NEW_JEV=fake_new_secret\n", encoding="utf-8")
+    migrated = subprocess.run(
+        [sys.executable, "-m", "anno_sam3.cli", "init", "--no-input"],
+        cwd=tmp_path,
+        env=child_env,
+        capture_output=True,
+        text=True,
+    )
+    assert migrated.returncode == 0
+    cfg = config_of(tmp_path)
+    assert "jev" not in cfg and cfg["judge"]["jev"]["key_env"] == "NEW_JEV"
+
+    compiled = subprocess.run(
+        [sys.executable, "-m", "anno_sam3.cli", "compile"],
+        cwd=tmp_path,
+        env=child_env,
+        capture_output=True,
+        text=True,
+    )
+    assert compiled.returncode == 0, compiled.stderr
+    assert json.loads(dump.read_text(encoding="utf-8")) == {"OLD_JEV": None, "NEW_JEV": None, "has_PATH": True}
 
 
 @pytest.mark.parametrize(

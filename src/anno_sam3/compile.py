@@ -1,5 +1,6 @@
 """One agent CLI call that turns label.md into prompts.yaml."""
 
+import io
 import re
 from collections.abc import Callable
 from dataclasses import asdict
@@ -25,7 +26,7 @@ def _parse(text: str, classes: dict[int, str]) -> Prompts:
     for candidate in [text, *(m.group(2) for m in _FENCE.finditer(text))]:
         last_text = candidate
         try:
-            prompts = config.parse_prompts(yaml.safe_load(candidate), classes)
+            prompts = config.parse_prompts(yaml.safe_load(io.StringIO(candidate)), classes)
             missing = [c.name for c in prompts.classes.values() if not c.describe.strip()]
             if missing:
                 raise ValueError(f"missing describe for class {', '.join(missing)}")

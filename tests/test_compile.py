@@ -350,6 +350,34 @@ def test_long_agent_error_is_shortened_keeping_exit_code_and_tail(project, monke
 
 
 @pytest.mark.parametrize(
+    "reply_kind",
+    [
+        "invalid_api_key",
+        "bad_flow",
+        "good_then_login",
+    ],
+)
+def test_compile_yaml_error_does_not_leak_key_excerpt(project, monkeypatch, capsys, reply_kind):
+    secret = "FAKE_test_1234567890_abcdefghijk98765432"
+    assert len(secret) == 40
+    if reply_kind == "invalid_api_key":
+        reply = f"Error: Invalid API key: {secret}"
+    elif reply_kind == "bad_flow":
+        reply = f"bad: [{secret}}}"
+    else:
+        reply = GOOD + f"Logged in with key {secret} (from environment)"
+    monkeypatch.setenv("GEMINI_API_KEY", secret)
+    monkeypatch.chdir(project.root)
+    use_command(project, f"import sys; sys.stdout.write({reply!r})")
+    assert cli.main(["compile"]) == 1
+    captured = capsys.readouterr()
+    combined = captured.out + captured.err
+    assert "line " in captured.err and "column " in captured.err
+    for i in range(len(secret) - 5):
+        assert secret[i : i + 6] not in combined
+
+
+@pytest.mark.parametrize(
     "content",
     [
         "export GEMINI_API_KEY=dotenv_gem\n",

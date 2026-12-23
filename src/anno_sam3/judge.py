@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import math
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Protocol, cast
@@ -82,7 +83,27 @@ def criteria(key: str, names: list[str]) -> dict[str, str]:
 
 
 def probabilities(data: dict, keys: Iterable[str], names: list[str]) -> list[dict[str, float]]:
-    return [{n: float(data["answers"][key]["probabilities"].get(n, 0.0)) for n in names} for key in keys]
+    out: list[dict[str, float]] = []
+    answers = data["answers"]
+    if not isinstance(answers, dict):
+        raise ValueError("answers must be a dict")
+    for key in keys:
+        raw = answers[key]["probabilities"]
+        if not isinstance(raw, dict):
+            raise ValueError(f"{key}: probabilities must be a dict")
+        checked: dict[str, float] = {}
+        for label, value in raw.items():
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                raise ValueError(f"{key}: probability {label!r} is not a number")
+            f = float(value)
+            if not math.isfinite(f) or not 0.0 <= f <= 1.0:
+                raise ValueError(f"{key}: probability {label!r} is outside 0-1")
+            checked[label] = f
+        missing = [n for n in names if n not in checked]
+        if not checked or (missing and sum(checked.values()) < 0.98):
+            raise ValueError(f"{key}: incomplete probabilities")
+        out.append({n: checked.get(n, 0.0) for n in names})
+    return out
 
 
 def signature(engine: str, model: str, prompts: Prompts, extra: str = "") -> str:

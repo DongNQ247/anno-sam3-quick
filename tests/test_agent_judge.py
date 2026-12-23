@@ -229,3 +229,23 @@ def test_transient_oserror_launching_agent_cli_is_not_fatal(project, prompts, im
     with pytest.raises(judge.JudgeError) as e:
         made.ask(project, image_file, boxes(1))
     assert not isinstance(e.value, judge.JudgeFatal) and made.answered == 0
+
+
+def test_agent_cache_ignores_describe_and_other(project, prompts, image_file):
+    calls = []
+
+    def ask(prompt, files):
+        calls.append(1)
+        return '{"1": {"pothole": 10}}'
+
+    changed = parse_prompts(
+        yaml.safe_load(
+            PROMPTS_YAML.replace("Material is lost.", "Completely different.").replace("Cracks.", "Other things.")
+        ),
+        {0: "pothole", 3: "unsure"},
+    )
+    AgentJudge(CFG, prompts, "rule one", ask).ask(project, image_file, boxes(1))
+    AgentJudge(CFG, changed, "rule one", ask).ask(project, image_file, boxes(1))
+    assert len(calls) == 1
+    AgentJudge(CFG, changed, "rule two", ask).ask(project, image_file, boxes(1))
+    assert len(calls) == 2

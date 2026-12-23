@@ -1,6 +1,7 @@
 """Gemini Decision as a box filter: REST through urllib, 8 crops per request, rate limits waited out."""
 
 import base64
+import http.client
 import json
 import os
 import time
@@ -82,7 +83,7 @@ class Gemini:
                 return json.load(response)
         except urllib.error.HTTPError as e:
             raise GeminiHttpError(e.code) from None  # the body may echo the request: never keep it
-        except (OSError, ValueError) as e:  # URLError, timeouts, resets, a reply that is not JSON
+        except (http.client.HTTPException, OSError, ValueError) as e:  # URLError, timeouts, resets, non-JSON reply
             raise GeminiHttpError(None) from e
 
     def _call(self, body: dict) -> dict:

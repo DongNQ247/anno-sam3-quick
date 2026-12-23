@@ -134,6 +134,8 @@ def test_errors_that_cannot_succeed_are_not_retried(project, image_file, status,
         (429, {"retry-after": "0"}, [0, 0]),
         (429, {"retry-after": "300"}, [300, 300]),
         (408, {}, [30, 60]),
+        (500, {}, [30, 60]),
+        (502, {}, [30, 60]),
         (503, {}, [30, 60]),
         (503, {"retry-after": "7"}, [7, 7]),
         (408, {"retry-after-ms": "1500"}, [1.5, 1.5]),
@@ -190,3 +192,19 @@ def test_a_wait_after_a_lost_connection_is_announced(project, image_file, capsys
     with pytest.raises(JevError):
         Jev({**CFG, "retries": 1}, PROMPTS, FailingJevClient(), [].append).ask(project, image_file, boxes(1))
     assert capsys.readouterr().out == "Jev: no answer, retrying in 30 s\n"
+
+
+def test_bad_probability_is_not_cached(project, image_file):
+    class NanOnce(FakeJevClient):
+        def system_one(self, state, questions):
+            if not self.batches:
+                self.batches.append(list(questions))
+                data = {"answers": {"c0": {"probabilities": {"pothole": float("nan"), "unsure": 0.0, "other": 0.0}}}}
+                return SimpleNamespace(model_dump=lambda mode: data)
+            return super().system_one(state, questions)
+
+    client = NanOnce()
+    with pytest.raises(JevError):
+        Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
+    out = Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
+    assert len(client.batches) == 2 and out[0]["pothole"] == 0.08

@@ -61,3 +61,28 @@ def test_a_new_http_judge_needs_only_the_table_to_be_checked(project, monkeypatc
     set_engine(project, "newone")
     with pytest.raises(ValueError, match="judge.newone"):
         config.judge_config(project)
+
+
+@pytest.mark.parametrize(
+    "probs",
+    [
+        {"pothole": float("nan"), "unsure": 0.0, "other": 0.0},
+        {"pothole": float("inf"), "unsure": 0.0, "other": 0.0},
+        {"pothole": -0.1, "unsure": 0.5, "other": 0.6},
+        {"pothole": 1.1, "unsure": 0.0, "other": 0.0},
+        {"pothole": True, "unsure": 0.0, "other": 0.0},
+        {"pothole": "0.5", "unsure": 0.5, "other": 0.0},
+        {},
+        {"pothole": 0.3},
+    ],
+)
+def test_probabilities_are_checked(probs):
+    with pytest.raises(ValueError):
+        judge.probabilities({"answers": {"c0": {"probabilities": probs}}}, ["c0"], ["pothole", "unsure", "other"])
+
+
+def test_sparse_complete_probabilities_fill_missing_with_zero():
+    out = judge.probabilities(
+        {"answers": {"c0": {"probabilities": {"other": 1.0}}}}, ["c0"], ["pothole", "unsure", "other"]
+    )
+    assert out == [{"pothole": 0.0, "unsure": 0.0, "other": 1.0}]

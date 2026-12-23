@@ -41,7 +41,7 @@ def test_input_tokens_fallback_field(project, prompts, image_file):
     assert g.tokens == 7
 
 
-@pytest.mark.parametrize("status", [429, 503, None])
+@pytest.mark.parametrize("status", [429, 500, 502, 503, None])
 def test_retryable_failure_is_retried_then_succeeds(project, prompts, image_file, status):
     slept = []
     fails = [GeminiHttpError(status), GeminiHttpError(status)]
@@ -130,3 +130,56 @@ def test_real_post_maps_http_errors_without_the_key(prompts, monkeypatch):
         Gemini(CFG, prompts, sleep=lambda s: None)._call({"model": "m"})
     assert seen["key"] == "SECRET123" and seen["url"].endswith("/v1beta/decisions")
     assert "SECRET123" not in str(e.value) and "403" in str(e.value)
+
+
+def test_bad_probability_is_not_cached(project, prompts, image_file):
+    calls = []
+
+    def post(body):
+        calls.append(1)
+        if len(calls) == 1:
+            return {"answers": {"c0": {"probabilities": {"pothole": float("nan"), "unsure": 0.0, "other": 0.0}}}}
+        return ok(body)
+
+    g = Gemini(CFG, prompts, post=post)
+    with pytest.raises(GeminiError):
+        g.ask(project, image_file, boxes(1))
+    out = g.ask(project, image_file, boxes(1))
+    assert len(calls) == 2 and out[0]["pothole"] == 0.9
+
+
+def test_truncated_reply_is_retried(prompts, monkeypatch):
+    import http.client
+    import io
+    import json
+    import urllib.request
+
+    calls = []
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    def flaky_urlopen(request, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise http.client.IncompleteRead(b"{")
+        return FakeResp(json.dumps({"answers": {}}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", flaky_urlopen)
+    assert Gemini({**CFG, "retries": 2}, prompts, sleep=lambda s: None)._call({"model": "m"}) == {"answers": {}}
+    assert len(calls) == 2
+
+    calls.clear()
+
+    def always_truncated(request, timeout):
+        calls.append(1)
+        raise http.client.IncompleteRead(b"{")
+
+    monkeypatch.setattr(urllib.request, "urlopen", always_truncated)
+    with pytest.raises(GeminiError):
+        Gemini({**CFG, "retries": 2}, prompts, sleep=lambda s: None)._call({"model": "m"})
+    assert len(calls) == 3

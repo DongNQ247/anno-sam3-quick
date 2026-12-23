@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 from anno_sam3.config import Project, Prompts
 from anno_sam3.geometry import Box
-from anno_sam3.judge import JudgeError, ask_cached, crop, png, signature
+from anno_sam3.judge import CROP_VERSION, JudgeError, ask_cached, crop, png
 
 PER_SHEET = 12
 COLUMNS = 4
@@ -45,7 +45,8 @@ class AgentJudge:
         command = cfg["commands"][cfg["engine"]]  # holds the model, so another model never reuses these answers
         layout = json.dumps([TEMPLATE, PER_SHEET, COLUMNS, CELL, self.names, command])
         extra = hashlib.sha256((rules + "\0" + layout).encode()).hexdigest()
-        self.signature = signature(cfg["engine"], "agent", prompts, extra)
+        source = json.dumps([cfg["engine"], "agent", CROP_VERSION, extra])
+        self.signature = hashlib.sha256(source.encode()).hexdigest()
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
         """Score (0-1) per asked class, one dict per box, in the order of `boxes`."""

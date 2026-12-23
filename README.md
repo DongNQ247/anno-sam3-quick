@@ -43,15 +43,15 @@ Yêu cầu:
 - Checkpoint `sam3.pt` của **SAM 3**
 
 ```bash
-uv tool install git+ssh://git@github.com/DongNQ247/anno-sam3-quick.git
+uv tool install git+https://github.com/DongNQ247/anno-sam3-quick.git@main
 ```
 
-Repository ở chế độ private nên lệnh cài đặt dùng SSH key GitHub. Nếu không tìm thấy lệnh `anno-sam3`, chạy
-`uv tool update-shell` rồi mở terminal mới.
+Giữ `@main` ở cuối địa chỉ: nhánh mặc định của repository là một phiên bản cũ. Nếu không tìm thấy lệnh `anno-sam3`,
+chạy `uv tool update-shell` rồi mở terminal mới.
 
 ```bash
-uv tool install --reinstall git+ssh://git@github.com/DongNQ247/anno-sam3-quick.git   # update
-uv tool uninstall anno-sam3                                                            # remove
+uv tool install --reinstall git+https://github.com/DongNQ247/anno-sam3-quick.git@main   # update
+uv tool uninstall anno-sam3                                                             # remove
 ```
 
 ## Bắt đầu nhanh

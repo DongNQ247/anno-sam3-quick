@@ -257,20 +257,31 @@ other: background
 
     calls = []
 
+    judge_scores = {
+        (10.0, 10.0, 40.0, 40.0): {"c0": 0.4, "c1": 0.0, "c2": 0.0},
+        (100.0, 10.0, 130.0, 40.0): {"c0": 0.9, "c1": 0.0, "c2": 0.0},
+        (200.0, 10.0, 230.0, 40.0): {"c0": 0.0, "c1": 0.5, "c2": 0.0},
+        (300.0, 10.0, 330.0, 40.0): {"c0": 0.0, "c1": 0.8, "c2": 0.0},
+        (400.0, 10.0, 430.0, 40.0): {"c0": 0.0, "c1": 0.0, "c2": 0.6},
+        (500.0, 10.0, 530.0, 40.0): {"c0": 0.0, "c1": 0.0, "c2": 1.0},
+    }
+
     class RecordingJudge(FakeJudge):
         def ask(self, p, path, boxes):
             calls.append(list(boxes))
-            out = []
-            for box in boxes:
-                cls = int(box[0] // 200)
-                out.append({"c0": 1.0 if cls == 0 else 0.0, "c1": 1.0 if cls == 1 else 0.0,
-                            "c2": 1.0 if cls == 2 else 0.0})
-            return out
+            return [judge_scores[box] for box in boxes]
 
     dets = detect_image(dataset, FakeSam(multi), RecordingJudge(), dataset.images / "a.png", three, 0.5)
     assert len(calls) == 1 and len(calls[0]) == 6
-    assert sorted((cls, round(s, 2)) for cls, (s, _) in dets) == [(0, 0.9), (0, 0.9), (1, 0.9), (1, 0.9), (2, 0.9),
-                                                                    (2, 0.9)]
+    expected = [
+        (0, (10.0, 10.0, 40.0, 40.0), 0.6),
+        (0, (100.0, 10.0, 130.0, 40.0), 0.85),
+        (1, (200.0, 10.0, 230.0, 40.0), 0.65),
+        (1, (300.0, 10.0, 330.0, 40.0), 0.8),
+        (2, (400.0, 10.0, 430.0, 40.0), 0.7),
+        (2, (500.0, 10.0, 530.0, 40.0), 0.9),
+    ]
+    assert sorted((cls, box, round(s, 4)) for cls, (s, box) in dets) == expected
 
 
 def test_box_shared_by_two_classes(dataset, monkeypatch):

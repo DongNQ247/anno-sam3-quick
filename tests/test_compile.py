@@ -152,7 +152,12 @@ def _setup_env_dump_project(project, dump_path):
     from conftest import PROMPTS_YAML
 
     dump_code = (
-        f"import json, os, pathlib; pathlib.Path({str(dump_path)!r}).write_text(json.dumps(dict(os.environ))); "
+        "import json, os, pathlib; "
+        f"pathlib.Path({str(dump_path)!r}).write_text(json.dumps({{"
+        "'GEMINI_API_KEY': os.environ.get('GEMINI_API_KEY'), "
+        "'MY_CRED': os.environ.get('MY_CRED'), "
+        "'has_PATH': 'PATH' in os.environ"
+        "})); "
     )
     cfg = json.loads(project.config_path.read_text())
     cfg["compile"] = {
@@ -186,8 +191,7 @@ def test_agent_does_not_get_judge_keys_from_dotenv(project, prompts, image_file,
     monkeypatch.chdir(project.root)
     try:
         assert cli.main(["compile", "--force"]) == 0
-        seen = json.loads(dump.read_text())
-        assert "GEMINI_API_KEY" not in seen and "MY_CRED" not in seen and "PATH" in seen
+        assert json.loads(dump.read_text()) == {"GEMINI_API_KEY": None, "MY_CRED": None, "has_PATH": True}
 
         dump.unlink()
         os.environ.pop("GEMINI_API_KEY", None)
@@ -197,13 +201,11 @@ def test_agent_does_not_get_judge_keys_from_dotenv(project, prompts, image_file,
         made = engines.make(p, prompts)
         assert made is not None
         made.ask(p, image_file, [(10.0, 10.0, 40.0, 40.0)])
-        seen = json.loads(dump.read_text())
-        assert "GEMINI_API_KEY" not in seen and "MY_CRED" not in seen and "PATH" in seen
+        assert json.loads(dump.read_text()) == {"GEMINI_API_KEY": None, "MY_CRED": None, "has_PATH": True}
 
         dump.unlink()
         doctor.default_probes(p).ping_agent("fake")
-        seen = json.loads(dump.read_text())
-        assert "GEMINI_API_KEY" not in seen and "MY_CRED" not in seen and "PATH" in seen
+        assert json.loads(dump.read_text()) == {"GEMINI_API_KEY": None, "MY_CRED": None, "has_PATH": True}
     finally:
         os.environ.pop("GEMINI_API_KEY", None)
         os.environ.pop("MY_CRED", None)
@@ -218,9 +220,9 @@ def test_agent_keeps_a_key_exported_in_the_shell(project, prompts, image_file, t
     monkeypatch.setenv("MY_CRED", "shell_cred")
     monkeypatch.chdir(project.root)
 
+    expected = {"GEMINI_API_KEY": "shell_gem", "MY_CRED": "shell_cred", "has_PATH": True}
     assert cli.main(["compile", "--force"]) == 0
-    seen = json.loads(dump.read_text())
-    assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"
+    assert json.loads(dump.read_text()) == expected
 
     dump.unlink()
     from_dotenv = env.apply(project.root)
@@ -228,13 +230,11 @@ def test_agent_keeps_a_key_exported_in_the_shell(project, prompts, image_file, t
     made = engines.make(p, prompts)
     assert made is not None
     made.ask(p, image_file, [(10.0, 10.0, 40.0, 40.0)])
-    seen = json.loads(dump.read_text())
-    assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"
+    assert json.loads(dump.read_text()) == expected
 
     dump.unlink()
     doctor.default_probes(p).ping_agent("fake")
-    seen = json.loads(dump.read_text())
-    assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"
+    assert json.loads(dump.read_text()) == expected
 
 
 @pytest.mark.parametrize(
@@ -437,7 +437,7 @@ def test_timeout_stops_agent_grandchild(project, tmp_path):
         try:
             with open(f"/proc/{p}/stat", encoding="utf-8") as f:
                 return f.read().rsplit(")", 1)[1].split()[0] != "Z"
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             return False
 
     try:

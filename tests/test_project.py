@@ -83,3 +83,62 @@ def test_long_filename_within_previous_limit_can_be_written(tmp_path):
     target = tmp_path / ("a" * 235)
     files.write(target, "ok")
     assert target.read_text() == "ok"
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        "{cat: pothole}",
+        '{"0": pothole}',
+        "{-1: pothole}",
+        "{true: pothole}",
+        '{0: ""}',
+        "{0: 5}",
+        "{0: null}",
+        "{0: other}",
+        "{0: pothole, 1: pothole}",
+    ],
+)
+def test_bad_classes_are_explained(project, names):
+    project.data_yaml.write_text(f"names: {names}\n")
+    with pytest.raises(ValueError, match="datasets/data.yaml"):
+        _ = project.classes
+
+
+def test_gapped_class_ids_still_load(project):
+    project.data_yaml.write_text("names: {0: pothole, 3: unsure}\n")
+    assert project.classes == {0: "pothole", 3: "unsure"}
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("ignore_classes", "0"),
+        ("ignore_classes", "false"),
+        ("ignore_classes", '""'),
+        ("describe", "false"),
+        ("describe", "0"),
+        ("describe", "[]"),
+    ],
+)
+def test_wrong_types_are_not_defaults(field, value):
+    data = yaml.safe_load(PROMPTS_YAML)
+    if field == "ignore_classes":
+        data["ignore_classes"] = yaml.safe_load(value)
+    else:
+        data["classes"][0]["describe"] = yaml.safe_load(value)
+    with pytest.raises(ValueError, match=field):
+        parse_prompts(data, {0: "pothole", 3: "unsure"})
+
+
+def test_absent_or_null_ignore_and_describe_use_defaults():
+    for val in ("absent", None):
+        data = yaml.safe_load(PROMPTS_YAML)
+        if val == "absent":
+            del data["ignore_classes"]
+            del data["classes"][0]["describe"]
+        else:
+            data["ignore_classes"] = None
+            data["classes"][0]["describe"] = None
+        parsed = parse_prompts(data, {0: "pothole", 3: "unsure"})
+        assert parsed.ignore == [] and parsed.classes[0].describe == ""

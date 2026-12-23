@@ -1,5 +1,6 @@
 """One agent CLI call that turns label.md into prompts.yaml."""
 
+import re
 from collections.abc import Callable
 from dataclasses import asdict
 
@@ -8,18 +9,27 @@ import yaml
 from anno_sam3 import config, files
 from anno_sam3.config import Project, Prompts
 
+_FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
+
 
 class BadReply(ValueError):
     """The agent answered with something that cannot be used."""
 
 
 def _parse(text: str, classes: dict[int, str]) -> Prompts:
-    if "```" in text:
-        text = text.split("```")[1].removeprefix("yaml").removeprefix("yml")
-    try:
-        return config.parse_prompts(yaml.safe_load(text), classes)
-    except (yaml.YAMLError, ValueError) as e:
-        raise BadReply(f"unusable reply ({e}): {text.strip()[:200]}") from e
+    last_error: Exception = ValueError("empty reply")
+    last_text = text
+    for candidate in [text, *(m.group(1) for m in _FENCE.finditer(text))]:
+        last_text = candidate
+        try:
+            prompts = config.parse_prompts(yaml.safe_load(candidate), classes)
+            missing = [c.name for c in prompts.classes.values() if not c.describe.strip()]
+            if missing:
+                raise ValueError(f"missing describe for class {', '.join(missing)}")
+            return prompts
+        except (yaml.YAMLError, ValueError) as e:
+            last_error = e
+    raise BadReply(f"unusable reply ({last_error}): {last_text.strip()[:200]}") from last_error
 
 
 def compile_prompts(p: Project, ask: Callable[[str], str], force: bool = False) -> Prompts:

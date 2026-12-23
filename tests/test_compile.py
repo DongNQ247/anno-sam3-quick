@@ -235,3 +235,39 @@ def test_agent_keeps_a_key_exported_in_the_shell(project, prompts, image_file, t
     doctor.default_probes(p).ping_agent("fake")
     seen = json.loads(dump.read_text())
     assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        GOOD.replace("Material is lost.", "Keep ``` backticks inside."),
+        "Here:\n```YAML\n" + GOOD + "\n```",
+        "Prose first.\n```text\nnot yaml: [\n```\n```yaml\n" + GOOD + "\n```",
+    ],
+)
+def test_compile_accepts_valid_reply_forms(project, reply):
+    ask = replies(reply)
+    prompts = compile_prompts(project, ask)
+    assert len(ask.prompts) == 1 and prompts.classes[0].sam3 == ["pothole"]
+
+
+@pytest.mark.parametrize("mode", ["absent", "null", "blank"])
+def test_compile_requires_describe(project, mode):
+    from anno_sam3.compile import BadReply
+
+    data = yaml.safe_load(GOOD)
+    if mode == "absent":
+        del data["classes"][0]["describe"]
+    elif mode == "null":
+        data["classes"][0]["describe"] = None
+    else:
+        data["classes"][0]["describe"] = " "
+    text = yaml.safe_dump(data)
+    ask = replies(*[text] * 3)
+    with pytest.raises(BadReply, match="describe"):
+        compile_prompts(project, ask)
+    assert len(ask.prompts) == 3
+
+    if mode in ("absent", "null"):
+        project.prompts_yaml.write_text(text)
+        assert load_prompts(project).classes[0].describe == ""

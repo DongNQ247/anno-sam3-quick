@@ -47,10 +47,23 @@ class Project:
             raise ValueError("cannot read datasets/data.yaml: missing 'names' mapping or list")
         names = data["names"]
         if isinstance(names, dict):
-            return dict(names)
-        if isinstance(names, list):
-            return dict(enumerate(names))
-        raise ValueError("cannot read datasets/data.yaml: 'names' must be a mapping or list")
+            raw = dict(names)
+        elif isinstance(names, list):
+            raw = dict(enumerate(names))
+        else:
+            raise ValueError("cannot read datasets/data.yaml: 'names' must be a mapping or list")
+        seen: set[str] = set()
+        for class_id, name in raw.items():
+            if type(class_id) is not int or class_id < 0:
+                raise ValueError(f"cannot read datasets/data.yaml: class id {class_id!r} must be an integer >= 0")
+            if not _text(name):
+                raise ValueError(f"cannot read datasets/data.yaml: class {class_id} name must be a non-empty string")
+            if name == "other":
+                raise ValueError("cannot read datasets/data.yaml: no class may be named other")
+            if name in seen:
+                raise ValueError(f"cannot read datasets/data.yaml: duplicate class name {name!r}")
+            seen.add(name)
+        return raw
 
 
 def template(name: str) -> str:
@@ -104,13 +117,16 @@ def parse_prompts(data: dict, classes: dict[int, str]) -> Prompts:
             raise ValueError("no class may be named other")
         if "jev" in entry and "describe" not in entry:
             raise ValueError(f"class {name}: jev is now describe (edit prompts.yaml or run compile --force)")
-        phrases, describe = entry.get("sam3"), entry.get("describe") or ""
+        phrases = entry.get("sam3")
+        raw_describe = entry.get("describe")
+        describe = "" if raw_describe is None else raw_describe
         if not isinstance(phrases, list) or len(phrases) > 4 or not all(map(_text, phrases)):
             raise ValueError(f"class {name}: sam3 must be 0-4 non-empty strings")
         if not isinstance(describe, str):
             raise ValueError(f"class {name}: describe must be a string")
         parsed[i] = ClassPrompt(name, list(dict.fromkeys(phrases)), describe)
-    ignore = data.get("ignore_classes") or []
+    raw_ignore = data.get("ignore_classes")
+    ignore = [] if raw_ignore is None else raw_ignore
     if not isinstance(ignore, list) or not all(type(i) is int and i in classes for i in ignore):
         raise ValueError("ignore_classes must be a list of class ids from data.yaml")
     if not _text(data.get("other")):

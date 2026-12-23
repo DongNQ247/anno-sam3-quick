@@ -188,6 +188,10 @@ Phiên bản cũ dùng tên `jev` cho phần nay là `describe` và `judge`. V�
   - Checkpoint: key `checkpoint` trong `sam3` không còn được đọc. Dùng `SAM3_CHECKPOINT` thay thế.
 - `calibration.yaml` và `samples/`: không còn được dùng và có thể xóa.
 
+Khi cập nhật lên phiên bản này, nếu judge là `claude`, `codex` hoặc `agy`, điểm judge đã cache không còn dùng được: lần
+`preview` hoặc `run` tiếp theo chấm lại các box của ảnh được xử lý và tốn token một lần. Cache của SAM3, Jev và Gemini
+không bị ảnh hưởng.
+
 ## Dữ liệu gửi ra ngoài
 
 - `compile`: nội dung `label.md` và tên các class, qua agent CLI đã chọn. Không gửi ảnh; agent chạy trong một thư mục

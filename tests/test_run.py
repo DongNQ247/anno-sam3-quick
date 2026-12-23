@@ -480,6 +480,30 @@ def test_eof_during_run_is_an_error(dataset, monkeypatch, capsys):
     assert len(lines) == 1 and lines[0].startswith("error: ") and len(lines[0]) > len("error: ")
 
 
+@pytest.mark.parametrize("offset_mode", ["old_200_head", "new_300_head", "new_500_tail"])
+def test_agent_judge_masks_secret_across_limits_in_run(dataset, monkeypatch, capsys, offset_mode):
+    from anno_sam3.agent_judge import AgentJudge
+
+    secret = "FAKE_BOUNDARY_KEY_987654"
+    monkeypatch.setenv("BOUNDARY_KEY", secret)
+    if offset_mode == "old_200_head":
+        reply = "x" * 190 + secret + "y" * 600
+    elif offset_mode == "new_300_head":
+        prefix = "claude gave no usable reply after 1 tries (ValueError: substring not found): "
+        reply = "x" * (300 - len(prefix) - 10) + secret + "y" * 600
+    else:
+        reply = "x" * 600 + secret + "y" * 490
+    cfg = {"engine": "claude", "retries": 0, "timeout": 5, "commands": {"claude": ["claude"]}}
+    judge = AgentJudge(cfg, PROMPTS, "rules", lambda p, f: reply)
+    assert run(dataset, FakeSam(finds_square), judge, PROMPTS) == 1
+    out = capsys.readouterr().out
+    error_texts = [err_file.read_text() for err_file in dataset.errors.glob("*.txt")]
+    assert error_texts
+    for text in [out, *error_texts]:
+        for i in range(len(secret) - 5):
+            assert secret[i : i + 6] not in text
+
+
 def test_run_masks_keys_in_error_file_and_output(dataset, monkeypatch, capsys):
     import json
 

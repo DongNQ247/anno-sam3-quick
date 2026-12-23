@@ -32,7 +32,7 @@ def _parse(text: str, classes: dict[int, str]) -> Prompts:
             return prompts
         except (yaml.YAMLError, ValueError) as e:
             last_error = e
-    raise BadReply(f"unusable reply ({last_error}): {last_text.strip()[:200]}") from last_error
+    raise BadReply(f"unusable reply ({last_error}): {last_text.strip()}") from last_error
 
 
 def compile_prompts(p: Project, ask: Callable[[str], str], force: bool = False) -> Prompts:

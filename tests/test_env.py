@@ -56,6 +56,25 @@ def test_save_removes_duplicate_lines(tmp_path):
     assert "# c" in lines and "B=2" in lines
 
 
+def test_mask_hides_longer_key_containing_shorter_key(monkeypatch):
+    monkeypatch.setenv("SHORT_KEY", "SECRET123")
+    monkeypatch.setenv("LONG_KEY", "PREFIX_SECRET123_SUFFIX")
+    assert env.mask("saw PREFIX_SECRET123_SUFFIX and SECRET123") == "saw *** and ***"
+
+
+def test_mask_shortens_long_message_after_masking(monkeypatch):
+    secret = "FAKE_BOUNDARY_KEY_987654"
+    monkeypatch.setenv("BOUNDARY_KEY", secret)
+    head = "exit code 7: " + "a" * (300 - len("exit code 7: ") - 10)
+    tail = "b" * (500 - 10 - len("END_STDERR")) + "END_STDERR"
+    raw = head + secret + "m" * 4200 + secret + tail
+    masked = env.mask(raw)
+    assert len(masked) < 1000
+    assert masked.startswith("exit code 7:") and masked.endswith("END_STDERR")
+    for i in range(len(secret) - 5):
+        assert secret[i : i + 6] not in masked
+
+
 def test_checkpoint_path(project, monkeypatch):
     monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
     assert config.checkpoint_path(project) == project.root / "models/sam3.pt"

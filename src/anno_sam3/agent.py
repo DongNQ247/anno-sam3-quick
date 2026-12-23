@@ -77,5 +77,5 @@ def ask(
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
     if proc.returncode:
-        raise AgentError(f"{engine} exited with code {proc.returncode}: {(err or out).strip()[-500:]}")
+        raise AgentError(f"{engine} exited with code {proc.returncode}: {(err or out).strip()}")
     return out

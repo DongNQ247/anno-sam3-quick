@@ -98,8 +98,7 @@ class AgentJudge:
             except _BadReply as e:
                 if attempt == retries:
                     raise AgentJudgeError(
-                        f"{self.cfg['engine']} gave no usable reply after {retries + 1} tries ({e}): "
-                        f"{reply.strip()[:200]}"
+                        f"{self.cfg['engine']} gave no usable reply after {retries + 1} tries ({e}): {reply.strip()}"
                     ) from None
                 continue
             self.answered += 1

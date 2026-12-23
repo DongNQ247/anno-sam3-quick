@@ -300,6 +300,55 @@ def test_compile_requires_describe(project, mode):
         assert load_prompts(project).classes[0].describe == ""
 
 
+@pytest.mark.parametrize(
+    "reply_kind, offset_mode",
+    [
+        ("stderr", "old_500_tail"),
+        ("stderr", "new_300_head"),
+        ("stderr", "new_500_tail"),
+        ("bad_reply", "old_200_head"),
+        ("bad_reply", "new_300_head"),
+        ("bad_reply", "new_500_tail"),
+    ],
+)
+def test_compile_masks_secret_across_limits(project, monkeypatch, capsys, reply_kind, offset_mode):
+    secret = "FAKE_BOUNDARY_KEY_987654"
+    monkeypatch.setenv("BOUNDARY_KEY", secret)
+    monkeypatch.chdir(project.root)
+    prefix = (
+        "fake exited with code 7: "
+        if reply_kind == "stderr"
+        else "unusable reply (prompts.yaml needs a classes section): "
+    )
+    if offset_mode == "old_500_tail":
+        body = "a" * 100 + secret + "b" * 490
+    elif offset_mode == "old_200_head":
+        body = "a" * 190 + secret + "b" * 400
+    elif offset_mode == "new_300_head":
+        body = "a" * (300 - len(prefix) - 10) + secret + "b" * 600
+    else:
+        body = "a" * 600 + secret + "b" * 490
+    if reply_kind == "stderr":
+        use_command(project, f"import sys; print({body!r}, file=sys.stderr); sys.exit(7)")
+    else:
+        use_command(project, f"print({body!r})")
+    assert cli.main(["compile"]) == 1
+    captured = capsys.readouterr()
+    combined = captured.out + captured.err
+    for i in range(len(secret) - 5):
+        assert secret[i : i + 6] not in combined
+
+
+def test_long_agent_error_is_shortened_keeping_exit_code_and_tail(project, monkeypatch, capsys):
+    monkeypatch.chdir(project.root)
+    body = "H" * 2000 + "M" * 2980 + "END_OF_STDERR_MARKER"
+    assert len(body) == 5000
+    use_command(project, f"import sys; print({body!r}, file=sys.stderr); sys.exit(7)")
+    assert cli.main(["compile"]) == 1
+    err = capsys.readouterr().err
+    assert len(err) < 1000 and "code 7" in err and "END_OF_STDERR_MARKER" in err
+
+
 def test_timeout_stops_agent_grandchild(project, tmp_path):
     import os
     import signal

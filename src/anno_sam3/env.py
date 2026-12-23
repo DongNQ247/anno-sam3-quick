@@ -40,8 +40,12 @@ def apply(root: Path) -> set[str]:
     return added
 
 
+HEAD = 300
+TAIL = 500
+
+
 def mask(text: str, names: Iterable[str] = ()) -> str:
-    """Hide values of env vars in `names` and those ending in _KEY, _TOKEN or _SECRET (length >= 4)."""
+    """Hide values of env vars in `names` and those ending in _KEY, _TOKEN or _SECRET (length >= 4), then shorten."""
     extra = set(names)
     values = {
         value
@@ -50,6 +54,8 @@ def mask(text: str, names: Iterable[str] = ()) -> str:
     }
     for value in sorted(values, key=len, reverse=True):
         text = text.replace(value, "***")
+    if len(text) > HEAD + TAIL:
+        text = f"{text[:HEAD]}...{text[-TAIL:]}"
     return text
 
 

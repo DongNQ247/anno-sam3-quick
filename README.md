@@ -117,7 +117,7 @@ thêm token cho judge. `run` không ghi đè file label. Để gán label lại 
 | `judge.engine` | Cách hoạt động | Yêu cầu | Kết quả đo |
 |---|---|---|---|
 | `none` | Chỉ dùng SAM3 | Không | AUC 0,922 |
-| `jev` | 8 crop mỗi request qua `typesafe-sdk` | `TYPESAFE_API_KEY` | AUC 0,947 (kết hợp) |
+| `jev` | 8 crop mỗi request qua `typesafe-sdk`. Chờ và thử lại khi gặp rate limit (429), lỗi server hoặc mất kết nối; báo lỗi ngay nếu server yêu cầu chờ quá 5 phút | `TYPESAFE_API_KEY` | AUC 0,947 (kết hợp) |
 | `gemini` | 8 crop mỗi request qua REST (Gemini Decision). Chờ và thử lại khi gặp rate limit (429) hoặc mất kết nối | `GEMINI_API_KEY` | AUC 0,978 (kết hợp) |
 | `claude` | Tối đa 12 crop được đánh số trong một file `sheet.png`, gửi kèm `label.md`. Agent trả lời bằng tỷ lệ phần trăm ở dạng JSON. Dự án mới dùng model `claude-haiku-5-5` | CLI `claude` | AUC 0,969 (kết hợp), đo khi không ghim model. Haiku 5.5 chưa đo |
 | `agy` | Giống `claude` | CLI `agy` | Đã chạy trên một ảnh thử; chưa đo |

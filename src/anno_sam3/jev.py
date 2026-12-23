@@ -1,6 +1,8 @@
 """Jev scores each candidate box from a crop around it; answers are cached per image."""
 
 import os
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
@@ -22,7 +24,8 @@ from anno_sam3.judge import (
     signature,
 )
 
-NO_RETRY = {401, 403, 413}
+WAIT = 30  # seconds, times the attempt number, when the server names no wait
+MAX_WAIT = 300  # seconds; a longer wait asked by the server is an error instead
 
 
 class JevError(JudgeError):
@@ -33,14 +36,31 @@ class JevAuthError(JevError, JudgeFatal):
     """Jev rejected the API key (HTTP 401/403)."""
 
 
+def _retryable(error: TypeSafeError) -> bool:
+    """Everything but a request the server refuses: 4xx other than timeout (408) and rate limit (429)."""
+    status = getattr(error, "status", None)
+    return status is None or status in (408, 429) or not 400 <= status < 500
+
+
+def _wait(error: TypeSafeError, attempt: int) -> float:
+    """Seconds to wait after failed attempt number `attempt` (from 1): what the server asks for, else a growing wait."""
+    asked = getattr(error, "retry_after_ms", None)
+    if asked is None:
+        return WAIT * attempt
+    if asked > MAX_WAIT * 1000:
+        raise JevError(f"Jev failed: rate limited, the server asks to wait {asked / 1000:.0f} s") from error
+    return asked / 1000
+
+
 class Jev:
-    def __init__(self, cfg: dict, prompts: Prompts, client=None):
+    def __init__(self, cfg: dict, prompts: Prompts, client=None, sleep: Callable[[float], None] = time.sleep):
         self.cfg = cfg
         self.client = client
         self.tokens = 0
         self.answered = 0
         self.names = [c.name for c in prompts.classes.values()] + ["other"]
         self.document = document(prompts)
+        self._sleep = sleep
         self.signature = signature("jev", cfg["model"], prompts)
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
@@ -72,8 +92,9 @@ class Jev:
                     data = client.system_one(state=state, questions=questions).model_dump(mode="json")
                     break
                 except TypeSafeError as e:
-                    if getattr(e, "status", None) in NO_RETRY or attempt == self.cfg["retries"]:
+                    if not _retryable(e) or attempt == self.cfg["retries"]:
                         raise
+                    self._sleep(_wait(e, attempt + 1))
             usage = data.get("usage") or {}
             self.tokens += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
             out = probabilities(data, questions, self.names)

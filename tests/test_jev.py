@@ -41,6 +41,18 @@ class FailingJevClient:
         raise TypeSafeError("boom")
 
 
+def server(*responses, sent):
+    """The real SDK over a fake transport; the last response repeats."""
+    def handle(request):
+        sent.append(request)
+        status, headers = responses[min(len(sent), len(responses)) - 1]
+        return httpx2.Response(status, headers=headers, content="{}")
+
+    return TypeSafeClient(
+        api_key="test", model="jev-1.14.0", retry=RetryPolicy(max_retries=0), transport=httpx2.MockTransport(handle)
+    )
+
+
 def boxes(n):
     return [(10.0 * i, 10.0, 10.0 * i + 30, 40.0) for i in range(n)]
 
@@ -64,10 +76,10 @@ def test_cached_until_description_changes(project, image_file):
 
 
 def test_failure_raises_after_retries(project, image_file):
-    client = FailingJevClient()
+    client, waits = FailingJevClient(), []
     with pytest.raises(JevError):
-        Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
-    assert client.calls == 3
+        Jev(CFG, PROMPTS, client, waits.append).ask(project, image_file, boxes(1))
+    assert client.calls == 3 and waits == [30, 60]
 
 
 def test_finished_batches_survive_a_failure(project, image_file):
@@ -78,7 +90,7 @@ def test_finished_batches_survive_a_failure(project, image_file):
             return super().system_one(state, questions)
 
     with pytest.raises(JevError):
-        Jev(CFG, PROMPTS, SecondFails()).ask(project, image_file, boxes(11))
+        Jev(CFG, PROMPTS, SecondFails(), [].append).ask(project, image_file, boxes(11))
     retry = FakeJevClient()
     Jev(CFG, PROMPTS, retry).ask(project, image_file, boxes(11))
     assert [len(r) for r in retry.batches] == [3]
@@ -103,18 +115,62 @@ def test_request_through_real_sdk_without_network(project, image_file):
     assert j.tokens == 10 and len(sent) == 1
 
 
-@pytest.mark.parametrize("status,attempts", [(401, 1), (403, 1), (413, 1), (500, 3)])
+@pytest.mark.parametrize(
+    "status,attempts", [(400, 1), (401, 1), (403, 1), (404, 1), (413, 1), (422, 1), (500, 3)]
+)
 def test_errors_that_cannot_succeed_are_not_retried(project, image_file, status, attempts):
-    sent = []
-
-    def handle(request):
-        sent.append(request)
-        return httpx2.Response(status, content="{}")
-
-    client = TypeSafeClient(
-        api_key="test", model="jev-1.14.0", retry=RetryPolicy(max_retries=0), transport=httpx2.MockTransport(handle)
-    )
+    sent, waits = [], []
     with pytest.raises(JevError) as error:
-        Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
-    assert len(sent) == attempts
+        Jev(CFG, PROMPTS, server((status, {}), sent=sent), waits.append).ask(project, image_file, boxes(1))
+    assert len(sent) == attempts and len(waits) == attempts - 1
     assert isinstance(error.value, JudgeFatal) == (status in (401, 403))
+
+
+@pytest.mark.parametrize(
+    "status, headers, slept",
+    [
+        (429, {}, [30, 60]),
+        (429, {"retry-after": "7"}, [7, 7]),
+        (429, {"retry-after": "0"}, [0, 0]),
+        (429, {"retry-after": "300"}, [300, 300]),
+        (408, {}, [30, 60]),
+        (503, {}, [30, 60]),
+    ],
+)
+def test_waits_before_each_retry(project, image_file, status, headers, slept):
+    sent, waits = [], []
+    with pytest.raises(JevError):
+        Jev(CFG, PROMPTS, server((status, headers), sent=sent), waits.append).ask(project, image_file, boxes(1))
+    assert waits == slept and len(sent) == 3
+
+
+def test_a_wait_over_five_minutes_fails_at_once(project, image_file):
+    sent, waits = [], []
+    client = server((429, {"retry-after": "301"}), sent=sent)
+    with pytest.raises(JevError, match="301 s") as error:
+        Jev(CFG, PROMPTS, client, waits.append).ask(project, image_file, boxes(1))
+    assert waits == [] and len(sent) == 1 and not isinstance(error.value, JudgeFatal)
+
+
+def test_no_retries_configured_means_no_wait(project, image_file):
+    sent, waits = [], []
+    with pytest.raises(JevError):
+        Jev({**CFG, "retries": 0}, PROMPTS, server((429, {}), sent=sent), waits.append).ask(
+            project, image_file, boxes(1)
+        )
+    assert waits == [] and len(sent) == 1
+
+
+def test_connection_failure_waits_then_succeeds(project, image_file):
+    class DropsOnce(FakeJevClient):
+        dropped = False
+
+        def system_one(self, state, questions):
+            if not self.dropped:
+                self.dropped = True
+                raise TypeSafeError("connection lost")
+            return super().system_one(state, questions)
+
+    waits = []
+    assert len(Jev(CFG, PROMPTS, DropsOnce(), waits.append).ask(project, image_file, boxes(2))) == 2
+    assert waits == [30]

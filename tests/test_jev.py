@@ -135,6 +135,8 @@ def test_errors_that_cannot_succeed_are_not_retried(project, image_file, status,
         (429, {"retry-after": "300"}, [300, 300]),
         (408, {}, [30, 60]),
         (503, {}, [30, 60]),
+        (503, {"retry-after": "7"}, [7, 7]),
+        (408, {"retry-after-ms": "1500"}, [1.5, 1.5]),
     ],
 )
 def test_waits_before_each_retry(project, image_file, status, headers, slept):
@@ -144,9 +146,10 @@ def test_waits_before_each_retry(project, image_file, status, headers, slept):
     assert waits == slept and len(sent) == 3
 
 
-def test_a_wait_over_five_minutes_fails_at_once(project, image_file):
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_wait_over_five_minutes_fails_at_once(project, image_file, status):
     sent, waits = [], []
-    client = server((429, {"retry-after": "301"}), sent=sent)
+    client = server((status, {"retry-after": "301"}), sent=sent)
     with pytest.raises(JevError, match="301 s") as error:
         Jev(CFG, PROMPTS, client, waits.append).ask(project, image_file, boxes(1))
     assert waits == [] and len(sent) == 1 and not isinstance(error.value, JudgeFatal)

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
-from typesafe_sdk import Choice, RetryPolicy, TypeSafeClient, TypeSafeError
+from typesafe_sdk import Choice, RetryPolicy, TypeSafeAPIError, TypeSafeClient, TypeSafeError, TypeSafeRateLimitError
 from typesafe_sdk import Image as JevImage
 
 from anno_sam3.config import Project, Prompts
@@ -44,11 +44,13 @@ def _retryable(error: TypeSafeError) -> bool:
 
 def _wait(error: TypeSafeError, attempt: int) -> float:
     """Seconds to wait after failed attempt number `attempt` (from 1): what the server asks for, else a growing wait."""
-    asked = getattr(error, "retry_after_ms", None)
+    asked = None
+    if isinstance(error, TypeSafeAPIError):  # the SDK reads Retry-After only for 429; a busy server (503) sends it too
+        asked = TypeSafeRateLimitError(error.status, None, error.headers).retry_after_ms
     if asked is None:
         return WAIT * attempt
     if asked > MAX_WAIT * 1000:
-        raise JevError(f"Jev failed: rate limited, the server asks to wait {asked / 1000:.0f} s") from error
+        raise JevError(f"Jev failed: {error}; the server asks to wait {asked / 1000:.0f} s") from error
     return asked / 1000
 
 

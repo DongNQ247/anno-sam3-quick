@@ -13,7 +13,12 @@ from anno_sam3 import config, judge
 from anno_sam3.agent_judge import AgentJudge, AgentJudgeError
 from anno_sam3.config import parse_prompts
 
-CFG = {"engine": "claude", "retries": 2}
+CFG = {
+    "engine": "claude",
+    "retries": 2,
+    "timeout": 5,
+    "commands": {"claude": ["claude", "-p", "{prompt}"], "codex": ["codex"]},
+}
 
 
 def boxes(n):
@@ -97,6 +102,27 @@ def test_cached_until_rules_change(project, prompts, image_file):
     assert len(calls) == 1
     AgentJudge(CFG, prompts, "r2", ask).ask(project, image_file, boxes(1))
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "change, asked_again",
+    [
+        ({"commands": {**CFG["commands"], "claude": ["claude", "-p", "{prompt}", "--model", "other"]}}, True),
+        ({"commands": {**CFG["commands"], "codex": ["codex", "--model", "other"]}}, False),
+        ({"timeout": 99}, False),
+        ({"retries": 0}, False),
+    ],
+)
+def test_cache_follows_the_command_of_the_engine_in_use(project, prompts, image_file, change, asked_again):
+    calls = []
+
+    def ask(prompt, files):
+        calls.append(1)
+        return '{"1": {"pothole": 10}}'
+
+    AgentJudge(CFG, prompts, "r", ask).ask(project, image_file, boxes(1))
+    AgentJudge({**CFG, **change}, prompts, "r", ask).ask(project, image_file, boxes(1))
+    assert len(calls) == (2 if asked_again else 1)
 
 
 def test_make_builds_agent_judge_from_config(project, prompts):

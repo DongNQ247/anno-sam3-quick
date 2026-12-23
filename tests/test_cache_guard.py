@@ -58,6 +58,11 @@ def test_judge_question_is_unchanged(project, prompts, image_file):
     )
 
 
+def test_http_judge_signatures_are_unchanged(prompts):
+    assert Jev(JEV_CFG, prompts).signature == "1d4ecb5b3fbb0c9011f53c97fd69e916d557dfc5cbe3905ce10312c65d45d632"
+    assert Gemini(GEMINI_CFG, prompts).signature == "9ac9c084088de4d17f4d4c61c41d3c66e9be002977bceb0c59edc3ef86398ac7"
+
+
 def test_sam3_tiling_is_unchanged():
     digest = _sha(
         {

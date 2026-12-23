@@ -126,7 +126,8 @@ thêm token cho judge. `run` không ghi đè file label. Để gán label lại 
 Trước khi tin dùng `agy` hoặc `codex`, chạy `doctor --online` và `preview 3`.
 
 - Dòng lệnh: các dòng lệnh, gồm cả cách đính kèm ảnh bằng `{image}`, nằm trong `judge.agent.commands` và có thể chỉnh
-  sửa.
+  sửa. Khi sửa dòng lệnh của engine đang dùng, kể cả `--model`, các box được chấm lại thay vì dùng điểm đã cache từ lệnh
+  cũ.
 - Câu trả lời lỗi: khi agent trả lời sai định dạng, request được thử lại (`judge.agent.retries`). Hết số lần thử lại thì
   ảnh đó bị đánh dấu lỗi. Câu trả lời lỗi không bao giờ bị tính là score 0.
 

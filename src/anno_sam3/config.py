@@ -14,6 +14,38 @@ from anno_sam3 import files
 TEMPLATES = Path(__file__).parent / "templates"
 
 
+def _load_data_yaml(text: str):
+    class UniqueKeyLoader(yaml.SafeLoader):
+        pass
+
+    def construct_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False) -> dict:
+        loader.flatten_mapping(node)
+        mapping: dict = {}
+        for key_node, value_node in node.value:
+            key = loader.construct_object(key_node, deep=deep)
+            try:
+                duplicate = key in mapping
+            except TypeError as exc:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"found unhashable key ({exc})",
+                    key_node.start_mark,
+                ) from None
+            if duplicate:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"duplicate key {key!r}",
+                    key_node.start_mark,
+                )
+            mapping[key] = loader.construct_object(value_node, deep=deep)
+        return mapping
+
+    UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping)
+    return yaml.load(text, Loader=UniqueKeyLoader)
+
+
 class Project:
     def __init__(self, root: Path, from_dotenv: Iterable[str] = ()):
         self.root = Path(root)
@@ -39,7 +71,7 @@ class Project:
     def classes(self) -> dict[int, str]:
         try:
             text = self.data_yaml.read_text(encoding="utf-8")
-            data = yaml.safe_load(text)
+            data = _load_data_yaml(text)
         except (UnicodeDecodeError, yaml.YAMLError) as e:
             reason = " ".join(str(e).split())
             raise ValueError(f"cannot read datasets/data.yaml: {reason}") from None
@@ -106,7 +138,7 @@ def parse_prompts(data: dict, classes: dict[int, str]) -> Prompts:
     if not isinstance(data, dict) or not isinstance(data.get("classes"), dict):
         raise ValueError("prompts.yaml needs a classes section")
     entries = data["classes"]
-    if set(entries) != set(classes):
+    if not all(type(k) is int for k in entries) or set(entries) != set(classes):
         raise ValueError(f"classes must hold exactly the class ids of data.yaml: {sorted(classes)}")
     parsed = {}
     for i, name in classes.items():

@@ -92,6 +92,11 @@ def test_long_filename_within_previous_limit_can_be_written(tmp_path):
         '{"0": pothole}',
         "{-1: pothole}",
         "{true: pothole}",
+        "{false: cat}",
+        "{0.0: cat}",
+        "{0: cat, false: dog}",
+        "{1: a, 1.0: b}",
+        "{0: cat, 0: dog}",
         '{0: ""}',
         "{0: 5}",
         "{0: null}",
@@ -142,6 +147,18 @@ def test_absent_or_null_ignore_and_describe_use_defaults():
             data["classes"][0]["describe"] = None
         parsed = parse_prompts(data, {0: "pothole", 3: "unsure"})
         assert parsed.ignore == [] and parsed.classes[0].describe == ""
+
+
+def test_bool_class_key_in_prompts_is_rejected_in_load_and_compile(project):
+    from anno_sam3.compile import BadReply, compile_prompts
+
+    text = PROMPTS_YAML.replace("  0: {name: pothole", "  false: {name: pothole")
+    project.prompts_yaml.write_text(text)
+    with pytest.raises(ValueError, match="class ids"):
+        config.load_prompts(project)
+    project.prompts_yaml.unlink()
+    with pytest.raises(BadReply, match="class ids"):
+        compile_prompts(project, lambda prompt: text)
 
 
 def test_unreadable_dotenv_is_one_line_error(project, monkeypatch, capsys):

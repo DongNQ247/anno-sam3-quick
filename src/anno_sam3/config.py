@@ -14,36 +14,79 @@ from anno_sam3 import files
 TEMPLATES = Path(__file__).parent / "templates"
 
 
+def _merge_targets(node: yaml.MappingNode) -> list[yaml.MappingNode]:
+    targets: list[yaml.MappingNode] = []
+    for key_node, value_node in node.value:
+        if key_node.tag != "tag:yaml.org,2002:merge":
+            continue
+        items = value_node.value if isinstance(value_node, yaml.SequenceNode) else [value_node]
+        targets.extend(item for item in items if isinstance(item, yaml.MappingNode))
+    return targets
+
+
+def _names_nodes(root: yaml.MappingNode, seen: set[int]) -> list[yaml.MappingNode]:
+    if id(root) in seen:
+        return []
+    seen.add(id(root))
+    direct: yaml.Node | None = None
+    for key_node, value_node in root.value:
+        if (
+            isinstance(key_node, yaml.ScalarNode)
+            and key_node.tag == "tag:yaml.org,2002:str"
+            and key_node.value == "names"
+        ):
+            direct = value_node
+    if direct is not None:
+        return [direct] if isinstance(direct, yaml.MappingNode) else []
+    found: list[yaml.MappingNode] = []
+    for target in _merge_targets(root):
+        found.extend(_names_nodes(target, seen))
+    return found
+
+
+def _check_names_keys(loader: yaml.SafeLoader, node: yaml.MappingNode, seen: set[int]) -> None:
+    if id(node) in seen:
+        return
+    seen.add(id(node))
+    keys: set = set()
+    for key_node, _ in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":
+            continue
+        key = loader.construct_object(key_node, deep=True)
+        try:
+            duplicate = key in keys
+        except TypeError as exc:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                f"found unhashable key ({exc})",
+                key_node.start_mark,
+            ) from None
+        if duplicate:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                f"duplicate key {key!r}",
+                key_node.start_mark,
+            )
+        keys.add(key)
+    for target in _merge_targets(node):
+        _check_names_keys(loader, target, seen)
+
+
 def _load_data_yaml(text: str):
-    class UniqueKeyLoader(yaml.SafeLoader):
-        pass
-
-    def construct_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False) -> dict:
-        loader.flatten_mapping(node)
-        mapping: dict = {}
-        for key_node, value_node in node.value:
-            key = loader.construct_object(key_node, deep=deep)
-            try:
-                duplicate = key in mapping
-            except TypeError as exc:
-                raise yaml.constructor.ConstructorError(
-                    "while constructing a mapping",
-                    node.start_mark,
-                    f"found unhashable key ({exc})",
-                    key_node.start_mark,
-                ) from None
-            if duplicate:
-                raise yaml.constructor.ConstructorError(
-                    "while constructing a mapping",
-                    node.start_mark,
-                    f"duplicate key {key!r}",
-                    key_node.start_mark,
-                )
-            mapping[key] = loader.construct_object(value_node, deep=deep)
-        return mapping
-
-    UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping)
-    return yaml.load(text, Loader=UniqueKeyLoader)
+    loader = yaml.SafeLoader(text)
+    try:
+        root = loader.get_single_node()
+        if root is None:
+            return None
+        if isinstance(root, yaml.MappingNode):
+            checked: set[int] = set()
+            for names_node in _names_nodes(root, set()):
+                _check_names_keys(loader, names_node, checked)
+        return loader.construct_document(root)
+    finally:
+        loader.dispose()
 
 
 class Project:

@@ -116,6 +116,43 @@ def test_gapped_class_ids_still_load(project):
 
 
 @pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("defaults: &d {train: train/images, val: val/images}\n<<: *d\ntrain: local/train\nnames: [cat]\n", {0: "cat"}),
+        ("base: &base {0: cat, 1: dog}\nnames: {<<: *base, 1: bird}\n", {0: "cat", 1: "bird"}),
+        ("a: &a {0: cat}\nb: &b {<<: *a, 1: dog}\nnames: *b\nz: {<<: *b}\n", None),
+        ("a: &a {0: cat}\nb: &b {<<: *a, 0: bird, 1: dog}\nnames: {<<: *b, 1: fish}\n", None),
+        ("train: a\ntrain: b\nnames: [cat]\n", {0: "cat"}),
+    ],
+)
+def test_data_yaml_allows_merges_and_non_names_duplicates(project, text, expected):
+    project.data_yaml.write_text(text)
+    if expected is None:
+        expected = yaml.safe_load(text)["names"]
+    assert project.classes == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "base: &b {0: cat, false: dog}\nnames: *b\n",
+        "base: &b {1: a, 1.0: b}\nnames: *b\n",
+        "base: &b {0: cat, 0: dog}\nnames: *b\n",
+        "base: &b {0: cat, false: dog}\nnames: {<<: *b}\n",
+        "base: &b {1: a, 1.0: b}\nnames: {<<: *b}\n",
+        "base: &b {0: cat, 0: dog}\nnames: {<<: *b}\n",
+        "base: &b {2: fish}\nnames: {<<: *b, 0: cat, false: dog}\n",
+        "base: &b {2: fish}\nnames: {<<: *b, 1: a, 1.0: b}\n",
+        "base: &b {2: fish}\nnames: {<<: *b, 0: cat, 0: dog}\n",
+    ],
+)
+def test_bad_names_duplicates_via_alias_or_merge(project, text):
+    project.data_yaml.write_text(text)
+    with pytest.raises(ValueError, match="datasets/data.yaml"):
+        _ = project.classes
+
+
+@pytest.mark.parametrize(
     "field, value",
     [
         ("ignore_classes", "0"),

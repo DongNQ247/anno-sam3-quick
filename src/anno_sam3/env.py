@@ -11,10 +11,13 @@ def _split(line: str) -> tuple[str, str] | None:
     if not line or line.startswith("#") or "=" not in line:
         return None
     key, value = line.split("=", 1)
+    key = key.strip()
+    if key.startswith(("export ", "export\t")):
+        key = key[6:].strip()
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         value = value[1:-1]
-    return key.strip(), value
+    return key, value
 
 
 def read(root: Path) -> dict[str, str]:
@@ -22,7 +25,7 @@ def read(root: Path) -> dict[str, str]:
     if not path.is_file():
         return {}
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except (UnicodeDecodeError, OSError) as e:
         reason = " ".join(str(e).split())
         raise ValueError(f"cannot read .env: {reason}") from None
@@ -62,7 +65,7 @@ def mask(text: str, names: Iterable[str] = ()) -> str:
 def save(root: Path, updates: dict[str, str]) -> None:
     """Update or add keys; every other line (comments included) stays as it was."""
     path = Path(root) / ".env"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
     pending = dict(updates)
     out: list[str] = []
     for line in lines:

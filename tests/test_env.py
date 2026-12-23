@@ -2,6 +2,8 @@ import os
 import stat
 from pathlib import Path
 
+import pytest
+
 from anno_sam3 import config, env
 
 
@@ -73,6 +75,28 @@ def test_mask_shortens_long_message_after_masking(monkeypatch):
     assert masked.startswith("exit code 7:") and masked.endswith("END_STDERR")
     for i in range(len(secret) - 5):
         assert secret[i : i + 6] not in masked
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "export GEMINI_API_KEY=old\n",
+        "\ufeffGEMINI_API_KEY=old\n",
+        "\ufeffexport GEMINI_API_KEY=old\n",
+    ],
+)
+def test_read_and_save_handle_export_and_bom(tmp_path, content):
+    env_path = tmp_path / ".env"
+    env_path.write_bytes(content.encode("utf-8"))
+    assert env.read(tmp_path) == {"GEMINI_API_KEY": "old"}
+    env.save(tmp_path, {"GEMINI_API_KEY": "new"})
+    assert env_path.read_text(encoding="utf-8").splitlines() == ["GEMINI_API_KEY=new"]
+    assert env.read(tmp_path) == {"GEMINI_API_KEY": "new"}
+
+
+def test_read_keeps_export_prefix_in_variable_name(tmp_path):
+    (tmp_path / ".env").write_text("export_FOO=bar\n", encoding="utf-8")
+    assert env.read(tmp_path) == {"export_FOO": "bar"}
 
 
 def test_checkpoint_path(project, monkeypatch):

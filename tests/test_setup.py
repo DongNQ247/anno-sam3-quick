@@ -198,6 +198,21 @@ def test_old_project_gets_judge_section_and_loses_jev(tmp_path):
     assert "jev" not in cfg and cfg["judge"]["engine"] == "none" and cfg["compile"]["engine"] == "claude"
 
 
+def test_init_preserves_legacy_jev_key_env_without_overwriting_new(tmp_path):
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "jev": {"key_env": "OLD_JEV"},
+                "judge": {"engine": "jev", "jev": {"key_env": "NEW_JEV"}},
+                "sam3": {"device": "cuda"},
+            }
+        )
+    )
+    setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    cfg = config_of(tmp_path)
+    assert "jev" not in cfg and cfg["judge"]["jev"]["key_env"] == "NEW_JEV"
+
+
 def test_key_is_not_a_cli_option():
     with pytest.raises(SystemExit):
         cli.main(["init", "--gemini-key", "x"])

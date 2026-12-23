@@ -121,7 +121,20 @@ def run_init(
     cfg = config.Project(root).config
     template = json.loads(config.template("config.json"))
     saved = env.read(root)
-    changed = _fill(cfg, {s: template[s] for s in ("sam3", "compile", "judge")})
+    changed = False
+    legacy_jev = cfg.get("jev")
+    if isinstance(legacy_jev, dict):
+        legacy_key_env = legacy_jev.get("key_env")
+        if isinstance(legacy_key_env, str) and legacy_key_env:
+            if not isinstance(cfg.get("judge"), dict):
+                cfg["judge"] = {}
+            if not isinstance(cfg["judge"].get("jev"), dict):
+                cfg["judge"]["jev"] = {}
+            if not (isinstance(cfg["judge"]["jev"].get("key_env"), str) and cfg["judge"]["jev"]["key_env"]):
+                cfg["judge"]["jev"]["key_env"] = legacy_key_env
+                changed = True
+    if _fill(cfg, {s: template[s] for s in ("sam3", "compile", "judge")}):
+        changed = True
     if "jev" in cfg:
         del cfg["jev"]
         changed = True

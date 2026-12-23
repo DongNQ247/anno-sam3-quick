@@ -199,9 +199,10 @@ def key_names(p: Project) -> set[str]:
     tpl = json.loads(template("config.json"))["judge"]
     names = {tpl[name]["key_env"] for name in HTTP_JUDGES}
     try:
-        judge_cfg = p.config.get("judge")
+        cfg = p.config
     except (OSError, ValueError):
         return names
+    judge_cfg = cfg.get("judge")
     if isinstance(judge_cfg, dict):
         for name in HTTP_JUDGES:
             entry = judge_cfg.get(name)
@@ -209,6 +210,11 @@ def key_names(p: Project) -> set[str]:
                 key_env = entry.get("key_env")
                 if isinstance(key_env, str) and key_env:
                     names.add(key_env)
+    legacy_jev = cfg.get("jev")
+    if isinstance(legacy_jev, dict):
+        key_env = legacy_jev.get("key_env")
+        if isinstance(key_env, str) and key_env:
+            names.add(key_env)
     return names
 
 

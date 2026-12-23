@@ -349,6 +349,73 @@ def test_long_agent_error_is_shortened_keeping_exit_code_and_tail(project, monke
     assert len(err) < 1000 and "code 7" in err and "END_OF_STDERR_MARKER" in err
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "export GEMINI_API_KEY=dotenv_gem\n",
+        "\ufeffGEMINI_API_KEY=dotenv_gem\n",
+    ],
+)
+def test_export_and_bom_dotenv_key_is_hidden_from_agent(project, tmp_path, monkeypatch, content):
+    import os
+
+    dump = tmp_path / "env_subset.json"
+    dump_code = (
+        "import json, os, pathlib; "
+        f"pathlib.Path({str(dump)!r}).write_text(json.dumps({{"
+        "'GEMINI_API_KEY': os.environ.get('GEMINI_API_KEY'), "
+        "'has_PATH': 'PATH' in os.environ"
+        "})); "
+    )
+    use_command(project, dump_code + f"print({GOOD!r})")
+    (project.root / ".env").write_bytes(content.encode("utf-8"))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.chdir(project.root)
+    try:
+        assert cli.main(["compile", "--force"]) == 0
+        assert os.environ.get("GEMINI_API_KEY") == "dotenv_gem"
+        assert json.loads(dump.read_text()) == {"GEMINI_API_KEY": None, "has_PATH": True}
+    finally:
+        os.environ.pop("GEMINI_API_KEY", None)
+
+
+def test_legacy_jev_key_env_is_hidden_in_compile_and_migrated_by_init(project, tmp_path, monkeypatch):
+    import os
+
+    from anno_sam3 import setup
+
+    dump = tmp_path / "env_legacy.json"
+    dump_code = (
+        "import json, os, pathlib; "
+        f"pathlib.Path({str(dump)!r}).write_text(json.dumps({{"
+        "'MY_LEGACY_CRED': os.environ.get('MY_LEGACY_CRED'), "
+        "'has_PATH': 'PATH' in os.environ"
+        "})); "
+    )
+    cfg = {
+        "sam3": {"device": "cuda"},
+        "jev": {"key_env": "MY_LEGACY_CRED"},
+        "compile": {
+            "engine": "fake",
+            "timeout": 20,
+            "retries": 0,
+            "commands": {"fake": [sys.executable, "-c", dump_code + f"print({GOOD!r})", "{prompt}"]},
+        },
+    }
+    write_config(project, cfg)
+    (project.root / ".env").write_text("MY_LEGACY_CRED=legacy_val\n", encoding="utf-8")
+    monkeypatch.delenv("MY_LEGACY_CRED", raising=False)
+    monkeypatch.chdir(project.root)
+    try:
+        assert cli.main(["compile", "--force"]) == 0
+        assert json.loads(dump.read_text()) == {"MY_LEGACY_CRED": None, "has_PATH": True}
+        setup.run_init(project.root, None, "none", None, False, say=lambda *a: None)
+        migrated = json.loads(project.config_path.read_text())
+        assert "jev" not in migrated and migrated["judge"]["jev"]["key_env"] == "MY_LEGACY_CRED"
+    finally:
+        os.environ.pop("MY_LEGACY_CRED", None)
+
+
 def test_timeout_stops_agent_grandchild(project, tmp_path):
     import os
     import signal

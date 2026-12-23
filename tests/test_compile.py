@@ -241,14 +241,41 @@ def test_agent_keeps_a_key_exported_in_the_shell(project, prompts, image_file, t
     "reply",
     [
         GOOD.replace("Material is lost.", "Keep ``` backticks inside."),
+        "Here:\n```yaml\n" + GOOD.replace("Material is lost.", "Keep ``` backticks inside.") + "\n```",
         "Here:\n```YAML\n" + GOOD + "\n```",
         "Prose first.\n```text\nnot yaml: [\n```\n```yaml\n" + GOOD + "\n```",
+        "Here:\n```yaml\n" + GOOD,
+        "Here:\n  ```yaml\n" + "\n".join("  " + line for line in GOOD.splitlines()) + "\n  ```",
     ],
 )
 def test_compile_accepts_valid_reply_forms(project, reply):
     ask = replies(reply)
     prompts = compile_prompts(project, ask)
     assert len(ask.prompts) == 1 and prompts.classes[0].sam3 == ["pothole"]
+
+
+def test_compile_keeps_inline_backticks_in_unquoted_last_field(project):
+    yaml_text = GOOD.replace('"Cracks, patches, shadows."', "background with ``` ticks")
+    prompts = compile_prompts(project, replies("Here:\n```yaml\n" + yaml_text + "\n```"))
+    assert prompts.other == "background with ``` ticks"
+
+
+def test_compile_first_valid_block_wins(project):
+    first = GOOD.replace('"Cracks, patches, shadows."', '"first"')
+    second = GOOD.replace('"Cracks, patches, shadows."', '"second"')
+    prompts = compile_prompts(project, replies(f"```yaml\n{first}\n```\n```yaml\n{second}\n```"))
+    assert prompts.other == "first"
+
+
+def test_compile_bad_reply_carries_last_candidate_error(project):
+    from anno_sam3.compile import BadReply
+
+    no_other = GOOD.replace('other: "Cracks, patches, shadows."', 'other: ""')
+    no_describe = GOOD.replace('describe: "Material is lost."', 'describe: ""')
+    reply = f"Intro:\n```yaml\n{no_other}\n```\n```yaml\n{no_describe}\n```"
+    with pytest.raises(BadReply, match="missing describe for class pothole") as err:
+        compile_prompts(project, replies(*[reply] * 3))
+    assert "other must be" not in str(err.value)
 
 
 @pytest.mark.parametrize("mode", ["absent", "null", "blank"])

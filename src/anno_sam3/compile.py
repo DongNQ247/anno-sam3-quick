@@ -9,7 +9,10 @@ import yaml
 from anno_sam3 import config, files
 from anno_sam3.config import Project, Prompts
 
-_FENCE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
+_FENCE = re.compile(
+    r"^[ \t]*(`{3,})[^\n`]*\r?\n(.*?)(?:^[ \t]*\1[ \t]*\r?$|\Z)",
+    re.DOTALL | re.MULTILINE,
+)
 
 
 class BadReply(ValueError):
@@ -19,7 +22,7 @@ class BadReply(ValueError):
 def _parse(text: str, classes: dict[int, str]) -> Prompts:
     last_error: Exception = ValueError("empty reply")
     last_text = text
-    for candidate in [text, *(m.group(1) for m in _FENCE.finditer(text))]:
+    for candidate in [text, *(m.group(2) for m in _FENCE.finditer(text))]:
         last_text = candidate
         try:
             prompts = config.parse_prompts(yaml.safe_load(candidate), classes)

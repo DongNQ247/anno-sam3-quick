@@ -269,6 +269,14 @@ def test_inline_code_with_text_after_backticks_is_not_a_fence(project):
         compile_prompts(project, replies(*[reply] * 3))
 
 
+def test_closing_fence_with_trailing_prose_is_bad_reply(project):
+    from anno_sam3.compile import BadReply
+
+    reply = f"Here:\n```yaml\n{GOOD}\n``` trailing prose\n"
+    with pytest.raises(BadReply):
+        compile_prompts(project, replies(*[reply] * 3))
+
+
 def test_four_backtick_fence_is_not_closed_by_three(project):
     yaml_text = GOOD.replace('"Cracks, patches, shadows."', "|\n  first\n  ```\n  second")
     prompts = compile_prompts(project, replies("Here:\n````yaml\n" + yaml_text + "\n````"))

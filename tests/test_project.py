@@ -42,7 +42,7 @@ def test_cli_init_prints_created_and_kept(tmp_path, monkeypatch, capsys):
     assert "kept config.json" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("text", ["names: [", "other: 1\n", "names: pothole\n", "[]\n", ""])
+@pytest.mark.parametrize("text", ["names: [", "other: 1\n", "names: pothole\n", "[]\n", "", "names: {[0]: cat}\n"])
 def test_unusable_data_yaml_is_one_line_error(project, text):
     project.data_yaml.write_text(text)
     with pytest.raises(ValueError, match="cannot read datasets/data.yaml") as e:
@@ -124,6 +124,7 @@ def test_gapped_class_ids_still_load(project):
         ("a: &a {0: cat}\nb: &b {<<: *a, 1: dog}\nnames: *b\nz: {<<: *b}\n", None),
         ("a: &a {0: cat}\nb: &b {<<: *a, 0: bird, 1: dog}\nnames: {<<: *b, 1: fish}\n", None),
         ("train: a\ntrain: b\nnames: [cat]\n", {0: "cat"}),
+        ("names: {0: cat, 0: dog}\nnames: {0: bird}\n", {0: "bird"}),
     ],
 )
 def test_data_yaml_allows_merges_and_non_names_duplicates(project, text, expected):
@@ -149,12 +150,26 @@ def test_data_yaml_allows_merges_and_non_names_duplicates(project, text, expecte
         "base: &base {0: cat}\nnames: {<<: *base, 0.0: dog}\n",
         "base: &base {0: cat}\nnames: {<<: *base, -1: dog}\n",
         'base: &base {0: cat}\nnames: {<<: *base, "0": dog}\n',
+        "defaults: &d {names: {0: cat, 0: dog}}\n<<: *d\n",
+        "a: &a {0: cat}\nb: &b {1: bird, 1: dog}\nnames: {<<: [*a, *b]}\n",
+        "names: {0: cat}\nnames: {0: bird, 0: dog}\n",
     ],
 )
 def test_bad_names_duplicates_via_alias_or_merge(project, text):
     project.data_yaml.write_text(text)
     with pytest.raises(ValueError, match="datasets/data.yaml"):
         _ = project.classes
+
+
+def test_self_merging_mapping_does_not_hang_or_traceback(project):
+    project.data_yaml.write_text("&r\n<<: *r\n")
+    with pytest.raises(ValueError, match="cannot read datasets/data.yaml") as exc:
+        _ = project.classes
+    assert "\n" not in str(exc.value)
+
+    project.__dict__.pop("classes", None)
+    project.data_yaml.write_text("names: &n {<<: *n, 0: cat}\n")
+    assert project.classes == {0: "cat"}
 
 
 @pytest.mark.parametrize(

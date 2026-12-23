@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 TRANSIENT_LAUNCH_ERRNOS = {errno.EAGAIN, errno.ENOMEM, errno.EMFILE}
@@ -18,7 +19,14 @@ class AgentNotFound(AgentError):
     """The agent CLI executable was not found or could not be launched."""
 
 
-def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section: str = "compile") -> str:
+def ask(
+    cfg: dict,
+    prompt: str,
+    images: dict[str, bytes] | None = None,
+    section: str = "compile",
+    *,
+    hide: Iterable[str],
+) -> str:
     """Run the configured CLI in a directory holding only `images` (name -> bytes); return its stdout.
 
     `{image}` in the command becomes the name of the first image; `{prompt}` becomes `prompt`."""
@@ -31,6 +39,8 @@ def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section:
     command, seconds = cfg["commands"][engine], cfg["timeout"]
     first = next(iter(images or {}), "")
     argv = [part.replace("{image}", first).replace("{prompt}", prompt) for part in command]
+    hidden = set(hide)
+    child_env = {k: v for k, v in os.environ.items() if k not in hidden}
     with tempfile.TemporaryDirectory() as empty:
         for name, data in (images or {}).items():
             Path(empty, name).write_bytes(data)
@@ -41,6 +51,7 @@ def ask(cfg: dict, prompt: str, images: dict[str, bytes] | None = None, section:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                env=child_env,
                 encoding="utf-8",
                 errors="replace",
                 start_new_session=True,

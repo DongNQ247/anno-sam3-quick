@@ -30,13 +30,14 @@ def main(argv: list[str] | None = None) -> int:
             "--threshold", type=_threshold, default=run.THRESHOLD, help=f"lowest score kept (default {run.THRESHOLD})"
         )
     args = parser.parse_args(argv)
-    env.apply(Path.cwd())
+    from_dotenv = env.apply(Path.cwd())
+    p = Project(Path.cwd(), from_dotenv)
     try:
-        return _command(args, Project(Path.cwd()))
+        return _command(args, p)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
-        print(f"error: {e}", file=sys.stderr)
+        print(f"error: {env.mask(str(e), config.key_names(p))}", file=sys.stderr)
         return 1
 
 
@@ -64,7 +65,7 @@ def _doctor(p: Project, online: bool) -> int:
 def _compile(p: Project, force: bool) -> int:
     cfg = config.compile_config(p)
     print(f"asking {cfg['engine']}...", flush=True)
-    prompts = compile.compile_prompts(p, lambda prompt: agent.ask(cfg, prompt), force=force)
+    prompts = compile.compile_prompts(p, lambda prompt: agent.ask(cfg, prompt, hide=config.hidden_keys(p)), force=force)
     print(f"wrote {p.prompts_yaml.name}")
     for c in prompts.classes.values():
         if not c.sam3:

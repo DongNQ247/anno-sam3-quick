@@ -7,7 +7,7 @@ from typing import cast
 
 from PIL import ImageDraw, ImageFont
 
-from anno_sam3 import files
+from anno_sam3 import config, env, files
 from anno_sam3.config import ClassPrompt, Project, Prompts
 from anno_sam3.detect import image_size, load_image, raw
 from anno_sam3.geometry import Det, cross_class, merge
@@ -114,9 +114,11 @@ def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) 
             health.succeeded()
         except Exception as e:  # one bad image must not stop the rest
             failed += 1
-            files.write(error, f"{type(e).__name__}: {e}\n")
-            print(f"{n}/{len(pending)} {path.name}: error: {e}", flush=True)
+            masked = env.mask(str(e), config.key_names(p))
+            files.write(error, f"{type(e).__name__}: {masked}\n")
+            print(f"{n}/{len(pending)} {path.name}: error: {masked}", flush=True)
             if reason := health.failed(e):
+                reason = env.mask(reason, config.key_names(p))
                 print(f"Stopped: {reason} (check with anno-sam3 doctor --online)", flush=True)
                 break
     print(f"\nLabeled images: {done}")
@@ -154,8 +156,9 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int, threshold: float =
             health.succeeded()
         except Exception as e:  # one bad image must not stop the rest
             failed += 1
-            print(f"{path.name}: error: {e}")
+            print(f"{path.name}: error: {env.mask(str(e), config.key_names(p))}")
             if reason := health.failed(e):
+                reason = env.mask(reason, config.key_names(p))
                 print(f"Stopped: {reason} (check with anno-sam3 doctor --online)", flush=True)
                 break
     print(f"Preview images: {p.preview}")

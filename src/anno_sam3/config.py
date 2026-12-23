@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -14,8 +15,9 @@ TEMPLATES = Path(__file__).parent / "templates"
 
 
 class Project:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, from_dotenv: Iterable[str] = ()):
         self.root = Path(root)
+        self.from_dotenv: frozenset[str] = frozenset(from_dotenv)
         self.images = self.root / "datasets/images"
         self.labels = self.root / "datasets/labels"
         self.data_yaml = self.root / "datasets/data.yaml"
@@ -142,6 +144,29 @@ AGENT_ENGINES = ("claude", "codex", "agy")
 AGENT_KEYS = ("timeout", "retries", "commands")
 JUDGE_ENGINES = ("none", *HTTP_JUDGES, *AGENT_ENGINES)
 FIX = "add it as in the template (templates/config.json) or run anno-sam3 init again"
+
+
+def key_names(p: Project) -> set[str]:
+    """HTTP judge `key_env` names from config.json and the template; never raises."""
+    tpl = json.loads(template("config.json"))["judge"]
+    names = {tpl[name]["key_env"] for name in HTTP_JUDGES}
+    try:
+        judge_cfg = p.config.get("judge")
+    except (OSError, ValueError):
+        return names
+    if isinstance(judge_cfg, dict):
+        for name in HTTP_JUDGES:
+            entry = judge_cfg.get(name)
+            if isinstance(entry, dict):
+                key_env = entry.get("key_env")
+                if isinstance(key_env, str) and key_env:
+                    names.add(key_env)
+    return names
+
+
+def hidden_keys(p: Project) -> set[str]:
+    """Judge key_env names loaded from .env that must not reach an agent CLI."""
+    return key_names(p) & p.from_dotenv
 
 
 def _require_section(section, name: str, keys: tuple[str, ...], note: str = "") -> dict:

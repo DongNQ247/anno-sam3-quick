@@ -203,3 +203,80 @@ def test_compile_engine_found_nowhere_fails(project, engine):
     write_config(project, data)
     result = results(project)["config"]
     assert result.status == "fail" and "invalid compile.engine" in result.message
+
+
+def test_mask_hides_custom_key_env(project, monkeypatch):
+    data = json.loads(project.config_path.read_text())
+    data["judge"]["engine"] = "gemini"
+    data["judge"]["gemini"]["key_env"] = "MY_CRED"
+    write_config(project, data)
+    monkeypatch.setenv("MY_CRED", "SECRET9999")
+
+    def boom():
+        raise RuntimeError("HTTP 403 for SECRET9999")
+
+    result = results(project, online=True, ping=boom, ping_agent=lambda e: None)
+    assert "SECRET9999" not in result["ping-judge"].message and "***" in result["ping-judge"].message
+
+
+@pytest.mark.parametrize("has_prompts", [True, False])
+def test_online_ping_sends_no_project_text(project, monkeypatch, has_prompts):
+    import io
+    import re
+    import urllib.request
+
+    from anno_sam3 import agent
+
+    project.label_md.write_text("PRIVATE_RULE")
+    if has_prompts:
+        project.prompts_yaml.write_text(PROMPTS_YAML.replace("Material is lost.", "PRIVATE_DESC"))
+    else:
+        project.prompts_yaml.unlink(missing_ok=True)
+
+    # Agent judge
+    set_engines(project, judge="claude")
+    agent_prompts = []
+
+    def fake_ask(cfg, prompt, images=None, section="compile", *, hide):
+        agent_prompts.append((section, prompt))
+        if section == "judge":
+            m = re.search(r"classes: `([^`]+)`", prompt)
+            assert m
+            return json.dumps({"1": {m.group(1): 100}})
+        return "OK"
+
+    monkeypatch.setattr(agent, "ask", fake_ask)
+    probes_agent = doctor.default_probes(project)
+    probes_agent.ping_judge()
+    assert len(agent_prompts) == 1
+    assert "PRIVATE_RULE" not in agent_prompts[0][1] and "PRIVATE_DESC" not in agent_prompts[0][1]
+
+    probes_agent.ping_agent("claude")
+    assert len(agent_prompts) == 2 and agent_prompts[1][1] == "Reply with exactly one word: OK"
+
+    # Gemini judge
+    set_engines(project, judge="gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    bodies = []
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    def fake_urlopen(req, timeout=None):
+        text = req.data.decode("utf-8")
+        bodies.append(text)
+        body = json.loads(text)
+        answers = {
+            k: {"probabilities": {opt: (1.0 if i == 0 else 0.0) for i, opt in enumerate(q["criteria"])}}
+            for k, q in body["questions"].items()
+        }
+        return FakeResp(json.dumps({"answers": answers, "usage": {"total_input_tokens": 1}}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    doctor.default_probes(project).ping_judge()
+    assert len(bodies) == 1
+    assert "PRIVATE_RULE" not in bodies[0] and "PRIVATE_DESC" not in bodies[0]

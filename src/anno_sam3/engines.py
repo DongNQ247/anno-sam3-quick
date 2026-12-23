@@ -14,7 +14,7 @@ def _key(cfg: dict) -> None:
         raise ValueError(f"{cfg['key_env']} is not set: run anno-sam3 init")
 
 
-def make(p: Project, prompts: Prompts) -> Judge | None:
+def make(p: Project, prompts: Prompts, rules: str | None = None) -> Judge | None:
     """The configured box filter; None when `judge.engine` is none."""
     section = config.judge_config(p)
     engine = section["engine"]
@@ -39,10 +39,10 @@ def make(p: Project, prompts: Prompts) -> Judge | None:
 
     def ask(prompt: str, files: dict[str, bytes]) -> str:
         try:
-            return agent_cli.ask(cfg, prompt, files, section="judge")
+            return agent_cli.ask(cfg, prompt, files, section="judge", hide=config.hidden_keys(p))
         except agent_cli.AgentNotFound as e:
             raise JudgeFatal(str(e)) from e
         except agent_cli.AgentError as e:
             raise JudgeError(str(e)) from e
 
-    return AgentJudge(cfg, prompts, p.label_md.read_text(encoding="utf-8"), ask)
+    return AgentJudge(cfg, prompts, p.label_md.read_text(encoding="utf-8") if rules is None else rules, ask)

@@ -84,7 +84,7 @@ def test_old_config_without_compile_section_uses_defaults(project):
 
 def test_agent_gets_prompt_in_an_empty_directory_and_only_stdout_counts(project):
     use_command(project, "import os,sys; print(sys.argv[1], os.listdir('.')); print('noise', file=sys.stderr)")
-    assert agent.ask(config.compile_config(project), "hello").strip() == "hello []"
+    assert agent.ask(config.compile_config(project), "hello", hide=()).strip() == "hello []"
 
 
 @pytest.mark.parametrize("code, message", [("import sys; sys.exit('not logged in')", "not logged in"),
@@ -92,22 +92,22 @@ def test_agent_gets_prompt_in_an_empty_directory_and_only_stdout_counts(project)
 def test_agent_failures_are_reported(project, code, message):
     use_command(project, code, timeout=1)
     with pytest.raises(AgentError, match=message):
-        agent.ask(config.compile_config(project), "x")
+        agent.ask(config.compile_config(project), "x", hide=())
 
 
 def test_missing_cli_and_unknown_engine(project):
     use_command(project, "", commands={"fake": ["no-such-cli-xyz", "{prompt}"]})
     with pytest.raises(AgentError, match="no-such-cli-xyz"):
-        agent.ask(config.compile_config(project), "x")
+        agent.ask(config.compile_config(project), "x", hide=())
     use_command(project, "", engine="gpt")
     with pytest.raises(ValueError, match="gpt"):
-        agent.ask(config.compile_config(project), "x")
+        agent.ask(config.compile_config(project), "x", hide=())
 
 
 def test_unknown_engine_message_names_the_right_section():
     cfg = {"engine": "gpt", "timeout": 1, "commands": {}}
     with pytest.raises(ValueError, match="judge.agent.commands"):
-        agent.ask(cfg, "x", section="judge")
+        agent.ask(cfg, "x", section="judge", hide=())
 
 
 @pytest.mark.parametrize("bad", [MISSING_CLASS, FIVE_PHRASES, UNKNOWN_IGNORE, EMPTY_OTHER, WRONG_NAME, EMPTY_PHRASE])
@@ -137,7 +137,7 @@ def test_cli_compile_agent_failure_exits_1(project, monkeypatch, capsys):
 
 def test_ask_agent_writes_attachments_in_empty_dir(project):
     use_command(project, "import sys,os; print(sorted(os.listdir('.')), sys.argv[1])")
-    out = agent.ask(config.compile_config(project), "hi", {"sheet.png": b"x"})
+    out = agent.ask(config.compile_config(project), "hi", {"sheet.png": b"x"}, hide=())
     assert "['sheet.png']" in out and "hi" in out
 
 
@@ -145,4 +145,93 @@ def test_image_placeholder_is_the_first_attachment_name(project):
     use_command(project, "import sys; print(sys.argv[1])")
     cfg = config.compile_config(project)
     cfg["commands"]["fake"] = cfg["commands"]["fake"][:-1] + ["{image}|{prompt}"]
-    assert agent.ask(cfg, "{image}", {"sheet.png": b"x"}).strip() == "sheet.png|{image}"
+    assert agent.ask(cfg, "{image}", {"sheet.png": b"x"}, hide=()).strip() == "sheet.png|{image}"
+
+
+def _setup_env_dump_project(project, dump_path):
+    from conftest import PROMPTS_YAML
+
+    dump_code = (
+        f"import json, os, pathlib; pathlib.Path({str(dump_path)!r}).write_text(json.dumps(dict(os.environ))); "
+    )
+    cfg = json.loads(project.config_path.read_text())
+    cfg["compile"] = {
+        "engine": "fake",
+        "timeout": 20,
+        "retries": 0,
+        "commands": {"fake": [sys.executable, "-c", dump_code + f"print({GOOD!r})", "{prompt}"]},
+    }
+    cfg["judge"]["engine"] = "claude"
+    cfg["judge"]["jev"]["key_env"] = "MY_CRED"
+    cfg["judge"]["agent"]["commands"]["claude"] = [
+        sys.executable,
+        "-c",
+        dump_code + 'print(\'{"1": {"pothole": 50}}\')',
+        "{prompt}",
+    ]
+    write_config(project, cfg)
+    (project.root / ".env").write_text("GEMINI_API_KEY=dotenv_gem\nMY_CRED=dotenv_cred\n")
+    project.prompts_yaml.write_text(PROMPTS_YAML)
+
+
+def test_agent_does_not_get_judge_keys_from_dotenv(project, prompts, image_file, tmp_path, monkeypatch):
+    import os
+
+    from anno_sam3 import doctor, engines, env
+
+    dump = tmp_path / "env.json"
+    _setup_env_dump_project(project, dump)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("MY_CRED", raising=False)
+    monkeypatch.chdir(project.root)
+    try:
+        assert cli.main(["compile", "--force"]) == 0
+        seen = json.loads(dump.read_text())
+        assert "GEMINI_API_KEY" not in seen and "MY_CRED" not in seen and "PATH" in seen
+
+        dump.unlink()
+        os.environ.pop("GEMINI_API_KEY", None)
+        os.environ.pop("MY_CRED", None)
+        from_dotenv = env.apply(project.root)
+        p = config.Project(project.root, from_dotenv)
+        made = engines.make(p, prompts)
+        assert made is not None
+        made.ask(p, image_file, [(10.0, 10.0, 40.0, 40.0)])
+        seen = json.loads(dump.read_text())
+        assert "GEMINI_API_KEY" not in seen and "MY_CRED" not in seen and "PATH" in seen
+
+        dump.unlink()
+        doctor.default_probes(p).ping_agent("fake")
+        seen = json.loads(dump.read_text())
+        assert "GEMINI_API_KEY" not in seen and "MY_CRED" not in seen and "PATH" in seen
+    finally:
+        os.environ.pop("GEMINI_API_KEY", None)
+        os.environ.pop("MY_CRED", None)
+
+
+def test_agent_keeps_a_key_exported_in_the_shell(project, prompts, image_file, tmp_path, monkeypatch):
+    from anno_sam3 import doctor, engines, env
+
+    dump = tmp_path / "env.json"
+    _setup_env_dump_project(project, dump)
+    monkeypatch.setenv("GEMINI_API_KEY", "shell_gem")
+    monkeypatch.setenv("MY_CRED", "shell_cred")
+    monkeypatch.chdir(project.root)
+
+    assert cli.main(["compile", "--force"]) == 0
+    seen = json.loads(dump.read_text())
+    assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"
+
+    dump.unlink()
+    from_dotenv = env.apply(project.root)
+    p = config.Project(project.root, from_dotenv)
+    made = engines.make(p, prompts)
+    assert made is not None
+    made.ask(p, image_file, [(10.0, 10.0, 40.0, 40.0)])
+    seen = json.loads(dump.read_text())
+    assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"
+
+    dump.unlink()
+    doctor.default_probes(p).ping_agent("fake")
+    seen = json.loads(dump.read_text())
+    assert seen["GEMINI_API_KEY"] == "shell_gem" and seen["MY_CRED"] == "shell_cred"

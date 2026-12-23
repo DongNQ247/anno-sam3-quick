@@ -31,9 +31,19 @@ def test_apply_never_overrides_real_environment(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("X=file\nY=file\n")
     monkeypatch.setenv("X", "real")
     monkeypatch.delenv("Y", raising=False)
-    env.apply(tmp_path)
-    assert os.environ["X"] == "real" and os.environ["Y"] == "file"
-    monkeypatch.delenv("Y")
+    try:
+        added = env.apply(tmp_path)
+        assert added == {"Y"}
+        assert os.environ["X"] == "real" and os.environ["Y"] == "file"
+    finally:
+        os.environ.pop("Y", None)
+
+
+def test_mask_survives_a_broken_config(project):
+    project.config_path.write_text("{")
+    assert config.key_names(project) == {"TYPESAFE_API_KEY", "GEMINI_API_KEY"}
+    project.config_path.unlink()
+    assert config.key_names(project) == {"TYPESAFE_API_KEY", "GEMINI_API_KEY"}
 
 
 def test_checkpoint_path(project, monkeypatch):

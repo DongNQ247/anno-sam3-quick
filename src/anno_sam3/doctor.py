@@ -10,11 +10,17 @@ from typing import Literal
 
 from PIL import Image
 
-from anno_sam3 import agent, config, engines, files
+from anno_sam3 import agent, config, engines, env, files
 from anno_sam3.config import Project
 
 Status = Literal["ok", "warn", "fail"]
 MIN_GIB = 4
+PING_PROMPTS = config.Prompts(
+    classes={0: config.ClassPrompt(name="object", sam3=["object"], describe="A simple shape.")},
+    ignore=[],
+    other="An empty background.",
+)
+PING_RULES = "Ping check: reply with the score for the single object."
 
 
 @dataclass
@@ -34,13 +40,6 @@ class Probes:
     ping_agent: Callable[[str], None]
 
 
-def _mask(text: str) -> str:
-    for name, value in os.environ.items():
-        if value and len(value) >= 4 and name.endswith(("_KEY", "_TOKEN", "_SECRET")):
-            text = text.replace(value, "***")
-    return text
-
-
 def default_probes(p: Project) -> Probes:
     def cuda() -> tuple[bool, int]:
         try:
@@ -52,7 +51,7 @@ def default_probes(p: Project) -> Probes:
         return True, round(torch.cuda.get_device_properties(0).total_memory / 2**30)
 
     def ping_judge() -> None:
-        made = engines.make(p, config.load_prompts(p))
+        made = engines.make(p, PING_PROMPTS, rules=PING_RULES)
         if made is None:
             return
         with tempfile.TemporaryDirectory() as tmp:  # a scratch project, so nothing lands in work/cache
@@ -63,7 +62,7 @@ def default_probes(p: Project) -> Probes:
 
     def ping_agent(engine: str) -> None:
         cfg = {**config.compile_config(p), "engine": engine}
-        if not agent.ask(cfg, "Reply with exactly one word: OK").strip():
+        if not agent.ask(cfg, "Reply with exactly one word: OK", hide=config.hidden_keys(p)).strip():
             raise RuntimeError(f"{engine} gave no reply")
 
     return Probes(cuda, shutil.which, ping_judge, ping_agent)
@@ -203,7 +202,7 @@ def check(p: Project, online: bool = False, probes: Probes | None = None) -> lis
             status, message = fn(p, probes)
         except Exception as e:  # noqa: BLE001 - a broken check must not hide the others
             status, message = "fail", f"could not check: {e}"
-        out.append(Check(name, status, _mask(message)))
+        out.append(Check(name, status, env.mask(message, config.key_names(p))))
     return out
 
 

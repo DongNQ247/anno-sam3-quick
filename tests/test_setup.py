@@ -305,3 +305,20 @@ def test_non_string_saved_engine_no_input_is_value_error_not_type_error(tmp_path
     with pytest.raises(ValueError, match="invalid"):
         setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
     assert (tmp_path / "config.json").read_text() == text
+
+
+def test_init_tightens_an_existing_env_file(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    env_path = tmp_path / ".env"
+    env_path.write_text("GEMINI_API_KEY=existing\n")
+    env_path.chmod(0o644)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    try:
+        assert cli.main(["init", "--no-input"]) == 0
+    finally:
+        os.environ.pop("GEMINI_API_KEY", None)
+    assert stat.S_IMODE(env_path.stat().st_mode) == 0o600
+    assert env_path.read_text() == "GEMINI_API_KEY=existing\n"

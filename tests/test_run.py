@@ -243,3 +243,37 @@ def test_preview_stops_after_three_judge_failures_in_a_row(dataset, capsys):
     assert preview(dataset, FakeSam(finds_square), Broken([JudgeError("down")] * 9), PROMPTS, 7) == 1
     out = capsys.readouterr().out
     assert out.count("error:") == 3 and "3 images in a row" in out
+
+
+def test_run_masks_keys_in_error_file_and_output(dataset, monkeypatch, capsys):
+    import json
+
+    from conftest import write_config
+
+    cfg = json.loads(dataset.config_path.read_text())
+    cfg["judge"]["engine"] = "gemini"
+    cfg["judge"]["gemini"]["key_env"] = "MY_CRED"
+    write_config(dataset, cfg)
+    monkeypatch.setenv("MY_CRED", "SECRET9999")
+
+    assert run(dataset, FakeSam(finds_square), Broken([JudgeError("failed SECRET9999")] * 3), PROMPTS) == 1
+    out = capsys.readouterr().out
+    assert "SECRET9999" not in out and "***" in out
+    for err_file in dataset.errors.glob("*.txt"):
+        text = err_file.read_text()
+        assert "SECRET9999" not in text and "***" in text
+
+    assert preview(dataset, FakeSam(finds_square), Broken([JudgeError("failed SECRET9999")] * 3), PROMPTS, 3) == 1
+    out = capsys.readouterr().out
+    assert "SECRET9999" not in out and "***" in out
+
+    monkeypatch.chdir(dataset.root)
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: FakeSam(finds_square))
+
+    def boom(p, prompts):
+        raise RuntimeError("boom SECRET9999")
+
+    monkeypatch.setattr("anno_sam3.engines.make", boom)
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    assert "error:" in err and "SECRET9999" not in err and "***" in err

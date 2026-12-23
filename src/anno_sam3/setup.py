@@ -164,4 +164,6 @@ def run_init(
         updates["SAM3_CHECKPOINT"] = ckpt
     if updates:
         env.save(root, updates)
+    elif (root / ".env").is_file():
+        (root / ".env").chmod(0o600)
     _gitignore(root)

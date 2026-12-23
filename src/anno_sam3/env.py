@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 
@@ -24,10 +25,27 @@ def read(root: Path) -> dict[str, str]:
     return dict(pair for pair in pairs if pair)
 
 
-def apply(root: Path) -> None:
+def apply(root: Path) -> set[str]:
     """Put the .env values into the process environment; a variable that is already set wins."""
+    added: set[str] = set()
     for key, value in read(root).items():
-        os.environ.setdefault(key, value)
+        if key not in os.environ:
+            os.environ[key] = value
+            added.add(key)
+    return added
+
+
+def mask(text: str, names: Iterable[str] = ()) -> str:
+    """Hide values of env vars in `names` and those ending in _KEY, _TOKEN or _SECRET (length >= 4)."""
+    extra = set(names)
+    values = {
+        value
+        for name, value in os.environ.items()
+        if value and len(value) >= 4 and (name in extra or name.endswith(("_KEY", "_TOKEN", "_SECRET")))
+    }
+    for value in sorted(values, key=len, reverse=True):
+        text = text.replace(value, "***")
+    return text
 
 
 def save(root: Path, updates: dict[str, str]) -> None:

@@ -521,7 +521,7 @@ def test_unpickling_error_during_run_is_an_error(dataset, monkeypatch, capsys):
     assert len(lines) == 1 and lines[0].startswith("error: ") and "invalid load key" in lines[0]
 
 
-def _install_fake_sam3(monkeypatch, error):
+def _install_fake_sam3(monkeypatch, error=None, *, builder=None):
     import sys
     import types
 
@@ -535,6 +535,8 @@ def _install_fake_sam3(monkeypatch, error):
             pass
 
     def build_sam3_image_model(checkpoint_path, load_from_HF, device):
+        if builder is not None:
+            return builder(checkpoint_path, load_from_HF=load_from_HF, device=device)
         raise error
 
     processor_mod.Sam3Processor = FakeProcessor
@@ -578,6 +580,43 @@ def test_unreadable_checkpoint_in_sam3_load_is_one_short_line(dataset, monkeypat
     assert "weights_only" not in lines[0].lower() and "pytorch" not in lines[0].lower() and "line 2" not in lines[0]
 
 
+@pytest.mark.parametrize(
+    "modern,cut,expected_prefix",
+    [
+        (True, "half", "PytorchStreamReader failed"),
+        (True, "minus_one", "PytorchStreamReader failed"),
+        (False, "half", "unexpected EOF"),
+    ],
+)
+def test_truncated_torch_checkpoint_in_sam3_load_is_one_short_line(
+    dataset, monkeypatch, capsys, modern, cut, expected_prefix
+):
+    import torch
+
+    def read_checkpoint(checkpoint_path, **kw):
+        with open(checkpoint_path, "rb") as f:
+            return torch.load(f, map_location="cpu", weights_only=True)
+
+    ckpt = dataset.root / "models/sam3.pt"
+    torch.save({"model": {"weights": torch.ones(128)}}, ckpt, _use_new_zipfile_serialization=modern)
+    data = ckpt.read_bytes()
+    size = len(data) // 2 if cut == "half" else len(data) - 1
+    ckpt.write_bytes(data[:size])
+
+    with pytest.raises(RuntimeError, match=f"^{expected_prefix}"):
+        read_checkpoint(ckpt)
+
+    monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
+    monkeypatch.chdir(dataset.root)
+    _install_fake_sam3(monkeypatch, builder=read_checkpoint)
+
+    assert cli.main(["run"]) == 1
+    lines = capsys.readouterr().err.strip().splitlines()
+    assert len(lines) == 1
+    assert str(ckpt) in lines[0] and "check the download" in lines[0]
+    assert "PytorchStreamReader" not in lines[0] and "unexpected EOF" not in lines[0] and "miniz" not in lines[0]
+
+
 def test_sam3_load_preserves_cuda_oom_message(dataset, monkeypatch, capsys):
     ckpt = dataset.root / "models/sam3.pt"
     ckpt.write_bytes(b"bad")
@@ -588,6 +627,23 @@ def test_sam3_load_preserves_cuda_oom_message(dataset, monkeypatch, capsys):
     assert cli.main(["run"]) == 1
     lines = capsys.readouterr().err.strip().splitlines()
     assert len(lines) == 1 and "CUDA out of memory" in lines[0]
+    assert "cannot read SAM3 checkpoint" not in lines[0]
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["note: PytorchStreamReader failed", "note: unexpected EOF"],
+)
+def test_sam3_load_preserves_non_prefix_runtime_error(dataset, monkeypatch, capsys, message):
+    ckpt = dataset.root / "models/sam3.pt"
+    ckpt.write_bytes(b"bad")
+    monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
+    monkeypatch.chdir(dataset.root)
+    _install_fake_sam3(monkeypatch, RuntimeError(message))
+
+    assert cli.main(["run"]) == 1
+    lines = capsys.readouterr().err.strip().splitlines()
+    assert len(lines) == 1 and message in lines[0]
     assert "cannot read SAM3 checkpoint" not in lines[0]
 
 

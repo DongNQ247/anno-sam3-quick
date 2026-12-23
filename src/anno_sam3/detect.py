@@ -40,7 +40,9 @@ class Sam3:
             model = build_sam3_image_model(
                 checkpoint_path=str(self.checkpoint), load_from_HF=False, device=self.device
             )
-        except (pickle.PickleError, EOFError, IndexError, struct.error) as e:
+        except (pickle.PickleError, EOFError, IndexError, struct.error, RuntimeError) as e:
+            if isinstance(e, RuntimeError) and not str(e).startswith(("PytorchStreamReader failed", "unexpected EOF")):
+                raise
             raise RuntimeError(f"cannot read SAM3 checkpoint {self.checkpoint}: check the download") from e
         self._processor = Sam3Processor(model, device=self.device, confidence_threshold=FLOOR)
 

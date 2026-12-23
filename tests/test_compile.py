@@ -261,6 +261,20 @@ def test_compile_keeps_inline_backticks_in_unquoted_last_field(project):
     assert prompts.other == "background with ``` ticks"
 
 
+def test_inline_code_with_text_after_backticks_is_not_a_fence(project):
+    from anno_sam3.compile import BadReply
+
+    reply = "```code``` example\n" + GOOD
+    with pytest.raises(BadReply):
+        compile_prompts(project, replies(*[reply] * 3))
+
+
+def test_four_backtick_fence_is_not_closed_by_three(project):
+    yaml_text = GOOD.replace('"Cracks, patches, shadows."', "|\n  first\n  ```\n  second")
+    prompts = compile_prompts(project, replies("Here:\n````yaml\n" + yaml_text + "\n````"))
+    assert prompts.other == "first\n```\nsecond\n"
+
+
 def test_compile_first_valid_block_wins(project):
     first = GOOD.replace('"Cracks, patches, shadows."', '"first"')
     second = GOOD.replace('"Cracks, patches, shadows."', '"second"')

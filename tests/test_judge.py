@@ -92,6 +92,15 @@ def test_sparse_complete_probabilities_fill_missing_with_zero():
     assert out == [{"pothole": 0.0, "unsure": 0.0, "other": 0.98}]
 
 
+def test_sparse_probabilities_sum_across_requested_classes():
+    out = judge.probabilities(
+        {"answers": {"c0": {"probabilities": {"pothole": 0.5, "unsure": 0.48}}}},
+        ["c0"],
+        ["pothole", "unsure", "other"],
+    )
+    assert out == [{"pothole": 0.5, "unsure": 0.48, "other": 0.0}]
+
+
 def test_crop_red_frame_lies_on_the_box():
     out = crop(Image.new("RGB", (1000, 1000), "black"), (480, 480, 520, 520))
     # side=256, left=top=372, zoom=448/256=1.75 -> box 189..259, frame +/-2 -> 187..261 (width 2)

@@ -491,6 +491,21 @@ def test_eof_during_run_is_an_error(dataset, monkeypatch, capsys):
     assert len(lines) == 1 and lines[0].startswith("error: ") and len(lines[0]) > len("error: ")
 
 
+def test_eof_error_line_is_masked(dataset, monkeypatch, capsys):
+    class EofSam(FakeSam):
+        def load(self):
+            raise EOFError("damaged SECRET_EOF_9999")
+
+    monkeypatch.setenv("GEMINI_API_KEY", "SECRET_EOF_9999")
+    monkeypatch.chdir(dataset.root)
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: EofSam())
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    lines = err.strip().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error: ")
+    assert "SECRET_EOF_9999" not in err and "***" in err
+
+
 def test_unpickling_error_during_run_is_an_error(dataset, monkeypatch, capsys):
     import pickle
 

@@ -198,6 +198,18 @@ def test_bool_class_key_in_prompts_is_rejected_in_load_and_compile(project):
         compile_prompts(project, lambda prompt: text)
 
 
+def test_float_class_key_in_prompts_is_rejected_in_load_and_compile(project):
+    from anno_sam3.compile import BadReply, compile_prompts
+
+    text = PROMPTS_YAML.replace("  0: {name: pothole", "  0.0: {name: pothole")
+    project.prompts_yaml.write_text(text)
+    with pytest.raises(ValueError, match="class ids"):
+        config.load_prompts(project)
+    project.prompts_yaml.unlink()
+    with pytest.raises(BadReply, match="class ids"):
+        compile_prompts(project, lambda prompt: text)
+
+
 def test_unreadable_dotenv_is_one_line_error(project, monkeypatch, capsys):
     (project.root / ".env").write_bytes("A=1\n".encode("utf-16"))
     monkeypatch.chdir(project.root)

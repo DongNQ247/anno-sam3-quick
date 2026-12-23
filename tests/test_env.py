@@ -99,6 +99,35 @@ def test_read_keeps_export_prefix_in_variable_name(tmp_path):
     assert env.read(tmp_path) == {"export_FOO": "bar"}
 
 
+def test_read_handles_export_tab(tmp_path):
+    (tmp_path / ".env").write_text("export\tNAME=x\n", encoding="utf-8")
+    assert env.read(tmp_path) == {"NAME": "x"}
+
+
+def test_legacy_jev_key_env_is_hidden_when_judge_section_exists(project):
+    import json
+
+    project.config_path.write_text(
+        json.dumps(
+            {
+                "jev": {"key_env": "OLD_JEV"},
+                "judge": {"engine": "jev", "jev": {"key_env": "NEW_JEV"}},
+                "sam3": {"device": "cuda"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    p = config.Project(project.root, ("OLD_JEV", "NEW_JEV"))
+    assert config.hidden_keys(p) == {"OLD_JEV", "NEW_JEV"}
+
+
+def test_mask_keeps_exact_head_300_and_tail_500():
+    head = "".join(chr(ord("a") + i % 26) for i in range(300))
+    tail = "".join(chr(ord("A") + i % 26) for i in range(500))
+    masked = env.mask(head + "0" * 200 + tail)
+    assert masked == f"{head}...{tail}"
+
+
 def test_checkpoint_path(project, monkeypatch):
     monkeypatch.delenv("SAM3_CHECKPOINT", raising=False)
     assert config.checkpoint_path(project) == project.root / "models/sam3.pt"

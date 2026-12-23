@@ -467,6 +467,19 @@ def test_huge_integer_probability_stops_run_after_three_images(dataset, capsys):
     assert len(calls) == 3 and errors(dataset) == 3 and "3 images in a row" in capsys.readouterr().out
 
 
+def test_eof_during_run_is_an_error(dataset, monkeypatch, capsys):
+    class EofSam(FakeSam):
+        def load(self):
+            raise EOFError()
+
+    monkeypatch.chdir(dataset.root)
+    monkeypatch.setattr("anno_sam3.detect.Sam3", lambda cfg, checkpoint: EofSam())
+    assert cli.main(["run"]) == 1
+    err = capsys.readouterr().err
+    lines = err.strip().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error: ") and len(lines[0]) > len("error: ")
+
+
 def test_run_masks_keys_in_error_file_and_output(dataset, monkeypatch, capsys):
     import json
 

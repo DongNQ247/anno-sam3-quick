@@ -34,8 +34,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         p = Project(Path.cwd(), env.apply(p.root))
         return _command(args, p)
-    except (KeyboardInterrupt, EOFError):
+    except KeyboardInterrupt:
         return 130
+    except EOFError as e:
+        if args.command == "init":
+            return 130
+        message = str(e) or "unexpected end of file (damaged file, such as sam3.pt)"
+        print(f"error: {env.mask(message, config.key_names(p))}", file=sys.stderr)
+        return 1
     except (OSError, ValueError, RuntimeError, KeyError, judge.JudgeError) as e:
         print(f"error: {env.mask(str(e), config.key_names(p))}", file=sys.stderr)
         return 1

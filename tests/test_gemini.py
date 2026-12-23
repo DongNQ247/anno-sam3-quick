@@ -132,13 +132,21 @@ def test_real_post_maps_http_errors_without_the_key(prompts, monkeypatch):
     assert "SECRET123" not in str(e.value) and "403" in str(e.value)
 
 
-def test_bad_probability_is_not_cached(project, prompts, image_file):
+@pytest.mark.parametrize(
+    "bad_probs",
+    [
+        {"pothole": float("nan"), "unsure": 0.0, "other": 0.0},
+        {"Pothole": 1.0},
+        {"wrong": 1},
+    ],
+)
+def test_bad_probability_is_not_cached(project, prompts, image_file, bad_probs):
     calls = []
 
     def post(body):
         calls.append(1)
         if len(calls) == 1:
-            return {"answers": {"c0": {"probabilities": {"pothole": float("nan"), "unsure": 0.0, "other": 0.0}}}}
+            return {"answers": {"c0": {"probabilities": bad_probs}}}
         return ok(body)
 
     g = Gemini(CFG, prompts, post=post)

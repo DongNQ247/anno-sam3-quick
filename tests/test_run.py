@@ -448,6 +448,25 @@ def test_preview_stops_after_three_judge_failures_in_a_row(dataset, capsys):
     assert out.count("error:") == 3 and "3 images in a row" in out
 
 
+def test_huge_integer_probability_stops_run_after_three_images(dataset, capsys):
+    from anno_sam3.gemini import Gemini
+
+    many(dataset, 2)  # a, b, c, m0, m1 have boxes
+    calls = []
+
+    def post(body):
+        calls.append(1)
+        huge = 10**400
+        assert len(str(huge)) == 401
+        answers = {k: {"probabilities": {"pothole": huge, "unsure": 0.0, "other": 0.0}} for k in body["questions"]}
+        return {"answers": answers, "usage": {"total_input_tokens": 10}}
+
+    cfg = {"model": "gemini-decision-1", "key_env": "GEMINI_API_KEY", "timeout": 5, "retries": 0}
+    g = Gemini(cfg, PROMPTS, post=post, sleep=lambda s: None)
+    assert run(dataset, FakeSam(finds_square), g, PROMPTS) == 1
+    assert len(calls) == 3 and errors(dataset) == 3 and "3 images in a row" in capsys.readouterr().out
+
+
 def test_run_masks_keys_in_error_file_and_output(dataset, monkeypatch, capsys):
     import json
 

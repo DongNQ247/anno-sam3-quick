@@ -3,7 +3,6 @@
 import hashlib
 import io
 import json
-import math
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Protocol, cast
@@ -95,12 +94,11 @@ def probabilities(data: dict, keys: Iterable[str], names: list[str]) -> list[dic
         for label, value in raw.items():
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise ValueError(f"{key}: probability {label!r} is not a number")
-            f = float(value)
-            if not math.isfinite(f) or not 0.0 <= f <= 1.0:
+            if not 0 <= value <= 1:
                 raise ValueError(f"{key}: probability {label!r} is outside 0-1")
-            checked[label] = f
+            checked[label] = float(value)
         missing = [n for n in names if n not in checked]
-        if not checked or (missing and sum(checked.values()) < 0.98):
+        if not checked or (missing and sum(checked.get(n, 0.0) for n in names) < 0.98):
             raise ValueError(f"{key}: incomplete probabilities")
         out.append({n: checked.get(n, 0.0) for n in names})
     return out

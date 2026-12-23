@@ -74,6 +74,10 @@ def test_a_new_http_judge_needs_only_the_table_to_be_checked(project, monkeypatc
         {"pothole": "0.5", "unsure": 0.5, "other": 0.0},
         {},
         {"pothole": 0.3},
+        {"Pothole": 1.0},
+        {"wrong": 1},
+        {"other": 0.97},
+        {"pothole": 10**400, "unsure": 0.0, "other": 0.0},
     ],
 )
 def test_probabilities_are_checked(probs):
@@ -83,9 +87,9 @@ def test_probabilities_are_checked(probs):
 
 def test_sparse_complete_probabilities_fill_missing_with_zero():
     out = judge.probabilities(
-        {"answers": {"c0": {"probabilities": {"other": 1.0}}}}, ["c0"], ["pothole", "unsure", "other"]
+        {"answers": {"c0": {"probabilities": {"other": 0.98}}}}, ["c0"], ["pothole", "unsure", "other"]
     )
-    assert out == [{"pothole": 0.0, "unsure": 0.0, "other": 1.0}]
+    assert out == [{"pothole": 0.0, "unsure": 0.0, "other": 0.98}]
 
 
 def test_crop_red_frame_lies_on_the_box():

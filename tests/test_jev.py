@@ -194,16 +194,24 @@ def test_a_wait_after_a_lost_connection_is_announced(project, image_file, capsys
     assert capsys.readouterr().out == "Jev: no answer, retrying in 30 s\n"
 
 
-def test_bad_probability_is_not_cached(project, image_file):
-    class NanOnce(FakeJevClient):
+@pytest.mark.parametrize(
+    "bad_probs",
+    [
+        {"pothole": float("nan"), "unsure": 0.0, "other": 0.0},
+        {"Pothole": 1.0},
+        {"wrong": 1},
+    ],
+)
+def test_bad_probability_is_not_cached(project, image_file, bad_probs):
+    class BadOnce(FakeJevClient):
         def system_one(self, state, questions):
             if not self.batches:
                 self.batches.append(list(questions))
-                data = {"answers": {"c0": {"probabilities": {"pothole": float("nan"), "unsure": 0.0, "other": 0.0}}}}
+                data = {"answers": {"c0": {"probabilities": bad_probs}}}
                 return SimpleNamespace(model_dump=lambda mode: data)
             return super().system_one(state, questions)
 
-    client = NanOnce()
+    client = BadOnce()
     with pytest.raises(JevError):
         Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))
     out = Jev(CFG, PROMPTS, client).ask(project, image_file, boxes(1))

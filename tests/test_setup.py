@@ -263,6 +263,18 @@ def test_hand_added_compile_engine_is_kept(tmp_path):
     assert config_of(tmp_path)["compile"]["engine"] == "mine"
 
 
+@pytest.mark.parametrize("by_flag", [True, False])
+def test_compile_engine_added_in_commands_can_be_chosen(tmp_path, by_flag):
+    first_run(tmp_path)
+    cfg = config_of(tmp_path)
+    cfg["compile"]["commands"]["mine"] = ["mine", "{prompt}"]
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    answers = iter(["", ""] if by_flag else ["mine", "", ""])
+    flag = "mine" if by_flag else None
+    setup.run_init(tmp_path, flag, None, None, True, ask=lambda q: next(answers), secret=lambda q: "", say=quiet)
+    assert config_of(tmp_path)["compile"]["engine"] == "mine"
+
+
 def test_init_again_keeps_the_judge_command_of_an_old_project(tmp_path):
     first_run(tmp_path)
     old = ["claude", "-p", "{prompt}", "--allowedTools", "Read"]

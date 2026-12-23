@@ -127,11 +127,10 @@ def run_init(
         changed = True
 
     compile_saved = cfg["compile"].get("engine", "claude")
-    compile_ok = isinstance(compile_saved, str) and (
-        compile_saved in config.AGENT_ENGINES or compile_saved in cfg["compile"]["commands"]
-    )
+    compile_engines = tuple(dict.fromkeys([*config.AGENT_ENGINES, *cfg["compile"]["commands"]]))
+    compile_ok = isinstance(compile_saved, str) and compile_saved in compile_engines
     compile_now = _choose(
-        "Agent for compile", compile_engine, compile_saved, config.AGENT_ENGINES, interactive, ask, say, compile_ok
+        "Agent for compile", compile_engine, compile_saved, compile_engines, interactive, ask, say, compile_ok
     )
     judge_saved = cfg["judge"].get("engine", "none")
     judge_now = _choose(

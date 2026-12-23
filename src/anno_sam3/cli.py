@@ -72,7 +72,7 @@ def _compile(p: Project, force: bool) -> int:
     return 0
 
 
-def _models(p: Project, prompts: Prompts) -> tuple:
+def _models(p: Project, prompts: Prompts) -> tuple[detect.Sam3, judge.Judge | None]:
     """SAM3, which loads on first use, and the box filter when `judge.engine` is not none."""
     return detect.Sam3(config.sam3_config(p), config.checkpoint_path(p)), engines.make(p, prompts)
 

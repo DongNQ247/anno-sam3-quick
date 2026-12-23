@@ -61,7 +61,8 @@ def init(root: Path) -> tuple[list[str], list[str]]:
     folders = (p.images, p.labels, p.root / "models", p.cache, p.errors, p.preview)
     for folder in folders:
         folder.mkdir(parents=True, exist_ok=True)
-    created, kept = [], []
+    created: list[str] = []
+    kept: list[str] = []
     for path in (p.config_path, p.label_md, p.data_yaml):
         name = path.relative_to(p.root).as_posix()
         (created if files.write_new(path, template(path.name)) else kept).append(name)

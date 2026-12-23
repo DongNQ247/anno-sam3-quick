@@ -3,6 +3,7 @@
 import time
 from collections import Counter
 from pathlib import Path
+from typing import cast
 
 from PIL import ImageDraw, ImageFont
 
@@ -97,7 +98,8 @@ def run(p: Project, sam, judge, prompts: Prompts, threshold: float = THRESHOLD) 
             pending.append(path)
     if pending:
         sam.load()  # a model that cannot load stops the run instead of failing every image
-    done, failed, count = 0, 0, Counter()
+    done, failed = 0, 0
+    count: Counter[int] = Counter()
     health = _JudgeHealth(judge)
     for n, path in enumerate(pending, 1):
         error = p.errors / f"{path.name}.txt"
@@ -142,7 +144,7 @@ def preview(p: Project, sam, judge, prompts: Prompts, n: int, threshold: float =
             image = load_image(path)
             draw = ImageDraw.Draw(image)
             width = max(2, max(image.size) // 600)
-            font = ImageFont.load_default(max(12, max(image.size) // 80))
+            font = cast(ImageFont.FreeTypeFont, ImageFont.load_default(max(12, max(image.size) // 80)))
             for cls, (score, box) in found:
                 draw.rectangle(box, outline=(230, 40, 40), width=width)
                 text = f"{prompts.classes[cls].name} {score:.2f}"

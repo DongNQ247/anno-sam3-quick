@@ -25,7 +25,7 @@ dependencies = [
 anno-sam3 = "anno_sam3.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.9"]
+dev = ["mypy>=1.11", "pytest>=8", "ruff>=0.9"]
 
 [tool.hatch.version]
 path = "src/anno_sam3/__init__.py"
@@ -45,6 +45,10 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mypy]
+files = ["src/anno_sam3"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120

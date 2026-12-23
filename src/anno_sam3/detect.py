@@ -1,12 +1,16 @@
 """SAM3 on the whole image and its tiles, with the raw boxes cached per image."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from PIL import Image, ImageOps
 
 from anno_sam3.cache import cache_file, read_cache, stamp, write_cache
 from anno_sam3.config import Project
 from anno_sam3.geometry import LAYOUTS, Det, is_cut, tiles
+
+if TYPE_CHECKING:
+    from sam3.model.sam3_image_processor import Sam3Processor
 
 FLOOR = 0.1
 
@@ -15,7 +19,7 @@ class Sam3:
     def __init__(self, cfg: dict, checkpoint: Path):
         self.checkpoint = Path(checkpoint)
         self.device = cfg["device"]
-        self._processor = None
+        self._processor: Sam3Processor | None = None
 
     @property
     def signature(self) -> str:
@@ -41,12 +45,13 @@ class Sam3:
     def encode(self, image: Image.Image) -> dict:
         self.load()
         with self._autocast():
-            return self._processor.set_image(image)
+            return cast("Sam3Processor", self._processor).set_image(image)
 
     def find(self, state: dict, phrase: str) -> list[Det]:
+        processor = cast("Sam3Processor", self._processor)
         with self._autocast():
-            self._processor.reset_all_prompts(state)
-            out = self._processor.set_text_prompt(prompt=phrase, state=state)
+            processor.reset_all_prompts(state)
+            out = processor.set_text_prompt(prompt=phrase, state=state)
         pairs = zip(out["scores"].float().tolist(), out["boxes"].float().tolist(), strict=True)
         return [(score, tuple(box)) for score, box in pairs]
 

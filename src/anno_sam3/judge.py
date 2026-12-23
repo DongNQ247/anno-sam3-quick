@@ -5,7 +5,7 @@ import io
 import json
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 from PIL import Image, ImageDraw
 
@@ -34,8 +34,11 @@ class JudgeFatal(JudgeError):
 
 
 class Judge(Protocol):
-    tokens: int | None
-    answered: int
+    @property
+    def tokens(self) -> int | None: ...
+
+    @property
+    def answered(self) -> int: ...
 
     def ask(self, p: Project, path: Path, boxes: list[Box]) -> list[dict[str, float]]:
         """Score per class name (and `other` when the engine has it), one dict per box, in the order of `boxes`."""
@@ -107,7 +110,7 @@ def ask_cached(
     image = load_image(path) if missing else None
     for start in range(0, len(missing), batch):
         part = missing[start : start + batch]
-        for (box_key, _), answer in zip(part, send(image, [box for _, box in part]), strict=True):
+        for (box_key, _), answer in zip(part, send(cast(Image.Image, image), [box for _, box in part]), strict=True):
             answers[box_key] = answer
         write_cache(file, key, answers)
     return [answers[k] for k in keys]

@@ -119,7 +119,7 @@ thêm token cho judge. `run` không ghi đè file label. Để gán label lại 
 | `none` | Chỉ dùng SAM3 | Không | AUC 0,922 |
 | `jev` | 8 crop mỗi request qua `typesafe-sdk` | `TYPESAFE_API_KEY` | AUC 0,947 (kết hợp) |
 | `gemini` | 8 crop mỗi request qua REST (Gemini Decision). Chờ và thử lại khi gặp rate limit (429) hoặc mất kết nối | `GEMINI_API_KEY` | AUC 0,978 (kết hợp) |
-| `claude` | Tối đa 12 crop được đánh số trong một file `sheet.png`, gửi kèm `label.md`. Agent trả lời bằng tỷ lệ phần trăm ở dạng JSON | CLI `claude` | AUC 0,969 (kết hợp) |
+| `claude` | Tối đa 12 crop được đánh số trong một file `sheet.png`, gửi kèm `label.md`. Agent trả lời bằng tỷ lệ phần trăm ở dạng JSON. Dự án mới dùng model `claude-haiku-5-5` | CLI `claude` | AUC 0,969 (kết hợp), đo khi không ghim model. Haiku 5.5 chưa đo |
 | `agy` | Giống `claude` | CLI `agy` | Đã chạy trên một ảnh thử; chưa đo |
 | `codex` | Giống `claude` | CLI `codex` | **Chưa kiểm chứng**: chưa thấy đọc được ảnh |
 
@@ -128,6 +128,9 @@ Trước khi tin dùng `agy` hoặc `codex`, chạy `doctor --online` và `previ
 - Dòng lệnh: các dòng lệnh, gồm cả cách đính kèm ảnh bằng `{image}`, nằm trong `judge.agent.commands` và có thể chỉnh
   sửa. Khi sửa dòng lệnh của engine đang dùng, kể cả `--model`, các box được chấm lại thay vì dùng điểm đã cache từ lệnh
   cũ.
+- Model của `claude`: dự án tạo bằng phiên bản cũ giữ nguyên dòng lệnh cũ, tức là dùng model mặc định của CLI. Để ghim
+  model, thêm `"--model", "claude-haiku-5-5"` vào `judge.agent.commands.claude`, ngay sau `"{prompt}"`. Lệnh mẫu của
+  `codex` và `agy` chưa ghim model.
 - Câu trả lời lỗi: khi agent trả lời sai định dạng, request được thử lại (`judge.agent.retries`). Hết số lần thử lại thì
   ảnh đó bị đánh dấu lỗi. Câu trả lời lỗi không bao giờ bị tính là score 0.
 
@@ -211,4 +214,5 @@ Số liệu đo trên một bộ dữ liệu ổ gà (một class, 75 ảnh test
 
 - Một bài toán, một bộ ảnh: class và ảnh khác có thể cho kết quả khác.
 - Không dùng để chọn threshold: AUC chỉ đo khả năng xếp hạng nên không cho biết nên dùng threshold nào.
-- Chưa đo: `codex` và `agy`.
+- Số của `claude` đo khi không ghim model, nên không áp dụng cho Haiku 5.5.
+- Chưa đo: `claude-haiku-5-5`, `codex` và `agy`.

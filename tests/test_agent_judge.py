@@ -154,6 +154,13 @@ def test_signature_covers_prompt_template_and_sheet_layout(prompts, monkeypatch)
             assert sig() != base, name
 
 
+def test_template_pins_the_claude_judge_but_not_compile():
+    cfg = json.loads(config.template("config.json"))
+    judge_command = cfg["judge"]["agent"]["commands"]["claude"]
+    assert judge_command == ["claude", "-p", "{prompt}", "--model", "claude-haiku-5-5", "--allowedTools", "Read"]
+    assert "--model" not in cfg["compile"]["commands"]["claude"]
+
+
 def test_codex_prompt_comes_before_the_variadic_image_flag():
     """`codex exec -i` takes many files and would swallow a prompt placed after it (seen with the real CLI)."""
     command = json.loads(config.template("config.json"))["judge"]["agent"]["commands"]["codex"]

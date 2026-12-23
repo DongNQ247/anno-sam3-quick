@@ -263,6 +263,16 @@ def test_hand_added_compile_engine_is_kept(tmp_path):
     assert config_of(tmp_path)["compile"]["engine"] == "mine"
 
 
+def test_init_again_keeps_the_judge_command_of_an_old_project(tmp_path):
+    first_run(tmp_path)
+    old = ["claude", "-p", "{prompt}", "--allowedTools", "Read"]
+    cfg = config_of(tmp_path)
+    cfg["judge"]["agent"]["commands"]["claude"] = old
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    setup.run_init(tmp_path, None, None, None, False, ask=boom, secret=boom, say=quiet)
+    assert config_of(tmp_path)["judge"]["agent"]["commands"]["claude"] == old
+
+
 @pytest.mark.parametrize("text", ["[]", "null", '"x"', "123"])
 def test_cli_init_non_object_config_is_one_line_error_and_leaves_file(tmp_path, monkeypatch, capsys, text):
     (tmp_path / "config.json").write_text(text)

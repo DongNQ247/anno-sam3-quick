@@ -9,7 +9,7 @@ import yaml
 from conftest import PROMPTS_YAML, set_engine, write_config
 from PIL import Image
 
-from anno_sam3 import config, judge
+from anno_sam3 import config, engines, judge
 from anno_sam3.agent_judge import AgentJudge, AgentJudgeError
 from anno_sam3.config import parse_prompts
 
@@ -127,7 +127,7 @@ def test_cache_follows_the_command_of_the_engine_in_use(project, prompts, image_
 
 def test_make_builds_agent_judge_from_config(project, prompts):
     set_engine(project, "codex")
-    made = judge.make(project, prompts)
+    made = engines.make(project, prompts)
     assert made.__class__.__name__ == "AgentJudge" and made.cfg["engine"] == "codex"
 
 
@@ -137,7 +137,7 @@ def test_make_agent_without_command_is_explained(project, prompts):
     del data["judge"]["agent"]["commands"]["codex"]
     write_config(project, data)
     with pytest.raises(ValueError, match="codex"):
-        judge.make(project, prompts)
+        engines.make(project, prompts)
 
 
 def test_signature_covers_prompt_template_and_sheet_layout(prompts, monkeypatch):
@@ -186,7 +186,7 @@ def test_agent_cli_failures_reach_run_as_judge_errors(project, prompts, image_fi
     data = json.loads(project.config_path.read_text())
     data["judge"]["agent"]["commands"]["codex"] = [command, "{prompt}"]
     write_config(project, data)
-    made = judge.make(project, prompts)
+    made = engines.make(project, prompts)
     with pytest.raises(judge.JudgeError) as e:
         made.ask(project, image_file, boxes(1))
     assert isinstance(e.value, judge.JudgeFatal) == fatal and made.answered == 0
@@ -200,7 +200,7 @@ def test_unexecutable_agent_cli_is_fatal(project, prompts, image_file, tmp_path)
     data = json.loads(project.config_path.read_text())
     data["judge"]["agent"]["commands"]["codex"] = [str(script), "{prompt}"]
     write_config(project, data)
-    made = judge.make(project, prompts)
+    made = engines.make(project, prompts)
     with pytest.raises(judge.JudgeFatal):
         made.ask(project, image_file, boxes(1))
     assert made.answered == 0
@@ -212,7 +212,7 @@ def test_other_oserror_launching_agent_cli_is_fatal(project, prompts, image_file
 
     monkeypatch.setattr(subprocess, "Popen", boom)
     set_engine(project, "codex")
-    made = judge.make(project, prompts)
+    made = engines.make(project, prompts)
     with pytest.raises(judge.JudgeFatal):
         made.ask(project, image_file, boxes(1))
     assert made.answered == 0
@@ -225,7 +225,7 @@ def test_transient_oserror_launching_agent_cli_is_not_fatal(project, prompts, im
 
     monkeypatch.setattr(subprocess, "Popen", boom)
     set_engine(project, "codex")
-    made = judge.make(project, prompts)
+    made = engines.make(project, prompts)
     with pytest.raises(judge.JudgeError) as e:
         made.ask(project, image_file, boxes(1))
     assert not isinstance(e.value, judge.JudgeFatal) and made.answered == 0

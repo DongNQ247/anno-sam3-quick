@@ -10,7 +10,7 @@ from typing import Literal
 
 from PIL import Image
 
-from anno_sam3 import agent, config, files, judge
+from anno_sam3 import agent, config, engines, files
 from anno_sam3.config import Project
 
 Status = Literal["ok", "warn", "fail"]
@@ -52,7 +52,7 @@ def default_probes(p: Project) -> Probes:
         return True, round(torch.cuda.get_device_properties(0).total_memory / 2**30)
 
     def ping_judge() -> None:
-        made = judge.make(p, config.load_prompts(p))
+        made = engines.make(p, config.load_prompts(p))
         if made is None:
             return
         with tempfile.TemporaryDirectory() as tmp:  # a scratch project, so nothing lands in work/cache

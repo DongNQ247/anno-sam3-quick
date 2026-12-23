@@ -6,7 +6,7 @@ import pytest
 import yaml
 from conftest import PROMPTS_YAML, write_config
 
-from anno_sam3 import cli, config, judge
+from anno_sam3 import cli, config, engines
 from anno_sam3.config import parse_prompts
 
 CLASSES = {0: "pothole", 3: "unsure"}
@@ -79,7 +79,7 @@ def test_non_string_judge_engine_is_value_error_not_type_error(project, prompts,
     write_config(project, cfg)
     assert config.judge_config(project)["engine"] == bad_engine
     with pytest.raises(ValueError, match="judge.engine"):
-        judge.make(project, prompts)
+        engines.make(project, prompts)
 
 
 @pytest.mark.parametrize("value", [None, {}])

@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from anno_sam3 import agent, compile, config, detect, doctor, env, judge, run, setup
+from anno_sam3 import agent, compile, config, detect, doctor, engines, env, judge, run, setup
 from anno_sam3.config import Project, Prompts, load_prompts
 
 
@@ -74,7 +74,7 @@ def _compile(p: Project, force: bool) -> int:
 
 def _models(p: Project, prompts: Prompts) -> tuple:
     """SAM3, which loads on first use, and the box filter when `judge.engine` is not none."""
-    return detect.Sam3(config.sam3_config(p), config.checkpoint_path(p)), judge.make(p, prompts)
+    return detect.Sam3(config.sam3_config(p), config.checkpoint_path(p)), engines.make(p, prompts)
 
 
 def _command(args: argparse.Namespace, p: Project) -> int:

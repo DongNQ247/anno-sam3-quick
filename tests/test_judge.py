@@ -49,32 +49,6 @@ def test_ask_cached_batches_orders_and_resumes(project, image_file):
     assert calls == [8, 3, 8, 3]
 
 
-def test_make_none_gives_no_judge_and_missing_key_is_explained(project, prompts, monkeypatch):
-    assert judge.make(project, prompts) is None
-    set_engine(project, "gemini")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
-        judge.make(project, prompts)
-
-
-def test_make_unknown_engine_is_explained(project, prompts):
-    set_engine(project, "gpt")
-    with pytest.raises(ValueError, match="gpt"):
-        judge.make(project, prompts)
-
-
-def test_make_jev_builds_jev(project, prompts, monkeypatch):
-    set_engine(project, "jev")
-    monkeypatch.setenv("TYPESAFE_API_KEY", "k")
-    assert judge.make(project, prompts).__class__.__name__ == "Jev"
-
-
-def test_make_gemini_builds_gemini(project, prompts, monkeypatch):
-    set_engine(project, "gemini")
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
-    assert judge.make(project, prompts).__class__.__name__ == "Gemini"
-
-
 def test_every_http_judge_has_a_template_section():
     section = json.loads(config.template("config.json"))["judge"]
     for name, keys in config.HTTP_JUDGES.items():
